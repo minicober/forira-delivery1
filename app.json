@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "FORIRA",
+    "slug": "forira-delivery",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#F6F8FC"
+    },
+    "android": {
+      "package": "com.forira.delivery",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#102A43"
+      }
+    }
+  }
+}
