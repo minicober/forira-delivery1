@@ -67,3 +67,23 @@ Before writing a migration or enabling order creation, verify:
 ## Implementation direction
 
 Use a trusted server-side operation (for example, a Supabase Edge Function with user JWT verification) to validate the customer, calculate distance and price from trusted inputs/provider data, insert the pending cash order, and later handle driver assignment and permitted status transitions. Never put the Supabase service-role key in the mobile app. Do not create client-side UPDATE permissions that allow users to assign drivers, change prices, or mark orders delivered.
+
+
+## RLS status verification (additional result supplied 2026-12-03)
+
+The user ran a read-only query against `pg_class` and `pg_namespace`. All four expected tables report RLS enabled; none has FORCE ROW LEVEL SECURITY enabled:
+
+| Table | RLS enabled | FORCE RLS |
+|---|---:|---:|
+| `delivery_orders` | true | false |
+| `driver_profiles` | true | false |
+| `pricing_settings` | true | false |
+| `profiles` | true | false |
+
+Interpretation: RLS is enabled on all four tables, which is the important baseline. `FORCE ROW LEVEL SECURITY = false` means table owners can normally bypass RLS; this is not by itself proof of a vulnerability because trusted backend/service roles and table ownership must be assessed separately. Do not switch FORCE RLS on blindly; first verify table ownership, grants, and which database roles the backend uses.
+
+## Current gate
+
+Schema and policy review is now sufficient to design the next secure implementation step, but not to enable direct client-side order inserts. The recommended next change is a server-side order-creation operation that validates the signed-in customer, accepts pickup/dropoff details only, obtains trusted route distance, reads pricing settings server-side, calculates the fee, and inserts the pending cash order. Driver assignment and status transitions should be separate privileged operations with explicit approval and transition checks.
+
+Still not verified from the supplied results: complete definitions of `profiles`, `driver_profiles`, and `pricing_settings`; table ownership and grants; and actual Edge Function deployment/configuration. No production migration or order workflow has been applied.
