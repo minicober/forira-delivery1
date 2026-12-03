@@ -1,0 +1,31 @@
+name: FORIRA Android APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out FORIRA
+        uses: actions/checkout@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Install and authenticate EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Verify Expo account
+        run: eas whoami
+      - name: Link Expo project if needed
+        run: eas init --force --non-interactive
+      - name: Build Android APK for testing
+        run: eas build --platform android --profile preview --non-interactive --no-wait
