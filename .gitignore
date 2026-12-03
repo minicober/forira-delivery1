@@ -7,6 +7,3 @@ web-build/
 !.env.example
 *.jks
 *.keystore
-*.p8
-*.p12
-*.mobileprovision
