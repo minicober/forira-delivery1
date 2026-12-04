@@ -1,0 +1,132 @@
+import React, { useEffect, useState } from 'react';
+import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import type { Session } from '@supabase/supabase-js';
+import { supabase } from './src/lib/supabase';
+
+const NAVY = '#102E43';
+const ORANGE = '#FF7417';
+
+export default function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [signup, setSignup] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [nationalId, setNationalId] = useState('');
+  const [plate, setPlate] = useState('');
+  const [vehicle, setVehicle] = useState('motorcycle');
+  const [driverType, setDriverType] = useState('independent');
+  const [profile, setProfile] = useState<any>(null);
+
+  useEffect(() => {
+    if (!supabase) { setReady(true); return; }
+    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
+    const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!session || !supabase) { setProfile(null); return; }
+    supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type')
+      .eq('user_id', session.user.id).maybeSingle().then(({ data }) => setProfile(data));
+  }, [session]);
+
+  async function auth() {
+    if (!supabase) return Alert.alert('الإعداد ناقص', 'اتصال قاعدة البيانات غير مضبوط في نسخة الكابتن.');
+    if (!email.trim() || password.length < 6) return Alert.alert('راجع البيانات', 'اكتب البريد وكلمة مرور 6 أحرف على الأقل.');
+    setBusy(true);
+    try {
+      if (signup) {
+        const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+        if (error) throw error;
+        if (data.session) setSession(data.session);
+        else Alert.alert('تأكيد البريد', 'افتح رسالة التأكيد ثم ارجع وسجّل الدخول.');
+      } else {
+        const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        if (error) throw error;
+        setSession(data.session);
+      }
+    } catch (e) { Alert.alert('تعذر الدخول', e instanceof Error ? e.message : 'حاول مرة أخرى'); }
+    finally { setBusy(false); }
+  }
+
+  async function saveDriver() {
+    if (!supabase || !session) return;
+    if (!name.trim() || !phone.trim() || !nationalId.trim()) return Alert.alert('بيانات ناقصة', 'اكتب الاسم ورقم الهاتف والرقم القومي.');
+    setBusy(true);
+    try {
+      const { error } = await supabase.from('driver_profiles').insert({
+        user_id: session.user.id, full_name: name.trim(), phone: phone.trim(),
+        national_id: nationalId.trim(), vehicle_type: vehicle, vehicle_plate: plate.trim() || null,
+        driver_type: driverType, verification_status: 'pending', is_available: false
+      });
+      if (error) throw error;
+      const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type').eq('user_id', session.user.id).maybeSingle();
+      setProfile(data);
+      Alert.alert('تم إرسال بياناتك', 'حسابك الآن تحت المراجعة، ولن تظهر لك طلبات قبل اعتماد الإدارة.');
+    } catch (e) { Alert.alert('لم يتم حفظ البيانات', e instanceof Error ? e.message : 'حاول مرة أخرى'); }
+    finally { setBusy(false); }
+  }
+
+  async function logout() {
+    if (!supabase) return;
+    const { error } = await supabase.auth.signOut();
+    if (error) Alert.alert('تعذر الخروج', error.message);
+  }
+
+  if (!ready) return <SafeAreaView style={s.safe}><ActivityIndicator size="large" color={ORANGE}/></SafeAreaView>;
+
+  return <SafeAreaView style={s.safe}><StatusBar style="light"/><ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
+    <View style={s.hero}>
+      <View style={s.brandRow}><View><Text style={s.brand}>FORIRA</Text><Text style={s.tag}>تطبيق الكابتن</Text></View><Text style={s.logo}>🛵</Text></View>
+      <Text style={s.heroTitle}>مشوارك يبدأ من هنا</Text>
+      <Text style={s.heroSub}>خليك مع فوريرا… ووصّل طلبات الإسكندرية بكل سهولة</Text>
+      <View style={s.pill}><Text style={s.pillText}>📍 الإسكندرية • كاش</Text></View>
+    </View>
+
+    {!session ? <View style={s.card}>
+      <Text style={s.eyebrow}>منصة الكباتن</Text><Text style={s.heading}>{signup ? 'انضم لفريق فوريرا' : 'أهلاً بعودتك يا كابتن'}</Text>
+      <Text style={s.label}>البريد الإلكتروني</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="name@example.com" placeholderTextColor="#98A5AC" style={s.input}/>
+      <Text style={s.label}>كلمة المرور</Text><TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="6 أحرف على الأقل" placeholderTextColor="#98A5AC" style={s.input}/>
+      <Pressable disabled={busy} onPress={auth} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{busy?'جاري التنفيذ…':signup?'إنشاء حساب كابتن':'تسجيل الدخول'}</Text></Pressable>
+      <Pressable onPress={()=>setSignup(!signup)} style={s.link}><Text style={s.linkText}>{signup?'عندي حساب بالفعل — دخول':'كابتن جديد؟ أنشئ حسابك'}</Text></Pressable>
+    </View> : !profile ? <View style={s.card}>
+      <Text style={s.eyebrow}>خطوة واحدة قبل المراجعة</Text><Text style={s.heading}>بيانات الكابتن والمركبة</Text>
+      <Text style={s.label}>الاسم بالكامل</Text><TextInput value={name} onChangeText={setName} placeholder="اسمك كما بالبطاقة" placeholderTextColor="#98A5AC" style={s.input}/>
+      <Text style={s.label}>رقم الهاتف</Text><TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="01xxxxxxxxx" placeholderTextColor="#98A5AC" style={s.input}/>
+      <Text style={s.label}>الرقم القومي</Text><TextInput value={nationalId} onChangeText={setNationalId} keyboardType="number-pad" placeholder="14 رقم" placeholderTextColor="#98A5AC" style={s.input}/>
+      <Text style={s.label}>نوع الكابتن</Text><View style={s.choices}><Pressable onPress={()=>setDriverType('independent')} style={[s.choice,driverType==='independent'&&s.selected]}><Text style={s.choiceText}>مستقل</Text></Pressable><Pressable onPress={()=>setDriverType('company')} style={[s.choice,driverType==='company'&&s.selected]}><Text style={s.choiceText}>تابع للشركة</Text></Pressable></View>
+      <Text style={s.label}>نوع المركبة</Text><View style={s.choices}>{[['motorcycle','موتوسيكل'],['car','سيارة'],['bicycle','دراجة']].map(([v,l])=><Pressable key={v} onPress={()=>setVehicle(v)} style={[s.choice,vehicle===v&&s.selected]}><Text style={s.choiceText}>{l}</Text></Pressable>)}</View>
+      <Text style={s.label}>رقم اللوحة (اختياري)</Text><TextInput value={plate} onChangeText={setPlate} placeholder="رقم المركبة" placeholderTextColor="#98A5AC" style={s.input}/>
+      <Pressable disabled={busy} onPress={saveDriver} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{busy?'جاري الحفظ…':'إرسال للمراجعة'}</Text></Pressable>
+      <Text style={s.note}>بياناتك للمراجعة فقط. لن تستقبل طلبات قبل اعتماد الإدارة.</Text>
+    </View> : <View style={s.card}>
+      <Text style={s.eyebrow}>ملف الكابتن</Text><Text style={s.heading}>أهلاً يا {profile.full_name || 'كابتن فوريرا'} 👋</Text>
+      <View style={s.statusBox}><Text style={s.statusTitle}>حالة الحساب</Text><Text style={s.status}>{profile.verification_status==='approved'?'تم اعتماد الحساب':profile.verification_status==='rejected'?'الحساب يحتاج مراجعة الإدارة':'طلبك تحت المراجعة'}</Text></View>
+      <Text style={s.detail}>المركبة: {profile.vehicle_type==='motorcycle'?'موتوسيكل':profile.vehicle_type==='car'?'سيارة':'دراجة'}</Text>
+      <Text style={s.detail}>رقم اللوحة: {profile.vehicle_plate || 'غير مسجل'}</Text>
+      <Text style={s.note}>شاشة الطلبات ستظهر بعد اعتماد الحساب وتجهيز نظام توزيع الطلبات.</Text>
+      <Pressable onPress={logout} style={s.outline}><Text style={s.outlineText}>تسجيل الخروج</Text></Pressable>
+    </View>}
+    <View style={s.footer}><Text style={s.footerBrand}>FORIRA • CAPTAIN</Text><Text style={s.footerText}>اطلب وإحنا نوصل</Text></View>
+  </ScrollView></SafeAreaView>;
+}
+
+const s=StyleSheet.create({
+ safe:{flex:1,backgroundColor:'#F3F6F8'},page:{flexGrow:1,padding:16,paddingBottom:28},
+ hero:{backgroundColor:NAVY,borderRadius:26,padding:21,marginBottom:18},
+ brandRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},brand:{fontSize:29,fontWeight:'900',letterSpacing:2,color:'#fff'},tag:{fontSize:14,color:'#FFD4B8',fontWeight:'800'},logo:{fontSize:57,backgroundColor:ORANGE,overflow:'hidden',borderRadius:20,padding:7},
+ heroTitle:{fontSize:24,fontWeight:'900',color:'#fff',textAlign:'right',marginTop:17},heroSub:{fontSize:13,color:'#D5E2E8',textAlign:'right',lineHeight:21,marginTop:6},
+ pill:{alignSelf:'flex-end',backgroundColor:'#21475D',paddingHorizontal:13,paddingVertical:8,borderRadius:18,marginTop:13},pillText:{color:'#fff',fontWeight:'800',fontSize:12},
+ card:{backgroundColor:'#fff',borderRadius:23,padding:19,elevation:3,shadowColor:'#19384A',shadowOpacity:.07,shadowRadius:12,shadowOffset:{width:0,height:5}},
+ eyebrow:{color:ORANGE,fontSize:12,fontWeight:'900',textAlign:'right'},heading:{fontSize:22,fontWeight:'900',color:NAVY,textAlign:'right',marginTop:5,marginBottom:12},
+ label:{fontSize:13,fontWeight:'800',color:'#354D5B',textAlign:'right',marginTop:12,marginBottom:7},
+ input:{borderWidth:1,borderColor:'#E0E8EC',borderRadius:14,padding:13,fontSize:14,color:'#18313D',backgroundColor:'#FAFCFD',textAlign:'right'},
+ button:{backgroundColor:ORANGE,borderRadius:15,padding:16,alignItems:'center',marginTop:18},dim:{opacity:.5},buttonText:{color:'#fff',fontSize:16,fontWeight:'900'},
+ link:{padding:14,alignItems:'center'},linkText:{color:NAVY,fontWeight:'800'},choices:{flexDirection:'row',gap:8,marginTop:2},choice:{flex:1,borderWidth:1,borderColor:'#DCE5E9',borderRadius:12,padding:12,alignItems:'center'},selected:{borderColor:ORANGE,backgroundColor:'#FFF3EA'},choiceText:{color:NAVY,fontWeight:'800',fontSize:12},
+ note:{fontSize:11,color:'#7A8991',textAlign:'center',marginTop:12,lineHeight:18},statusBox:{backgroundColor:'#FFF3EA',borderRadius:16,padding:15,marginVertical:12},statusTitle:{color:'#91664C',fontWeight:'800',textAlign:'right'},status:{color:NAVY,fontSize:19,fontWeight:'900',textAlign:'right',marginTop:5},detail:{fontSize:14,color:'#354D5B',textAlign:'right',marginTop:12},outline:{borderWidth:1,borderColor:'#DCE5E9',borderRadius:13,padding:14,alignItems:'center',marginTop:18},outlineText:{color:NAVY,fontWeight:'900'},footer:{alignItems:'center',padding:20},footerBrand:{fontWeight:'900',color:NAVY},footerText:{color:'#89969D',fontSize:11,marginTop:4}
+});

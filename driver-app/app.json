@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "FORIRA كابتن",
+    "slug": "forira-driver",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "android": { "package": "com.forira.driver", "versionCode": 1 }
+  }
+}
