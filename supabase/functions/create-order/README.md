@@ -16,6 +16,17 @@ Supabase normally provides `SUPABASE_URL` and `SUPABASE_ANON_KEY` to Edge Functi
 
 Do not point production traffic at the public OSRM demo server. Use a contracted/managed routing provider or a self-hosted service with appropriate capacity and terms.
 
+## Temporary free routing test (development only)
+For a small, manual development test only, an OSRM demo endpoint may be configured as `ROUTING_API_BASE_URL`, for example:
+
+```text
+https://router.project-osrm.org
+```
+
+This is not approved for live FORIRA orders or commercial production traffic. The demo operator limits usage to reasonable non-commercial testing, at no more than one request per second, and provides no uptime or latency guarantee. Route requests are sent to the operator and may be recorded in server logs. Do not send real customer addresses during testing; use synthetic test coordinates only. Move to a self-hosted or contracted routing service before enabling real customer order creation.
+
+A connectivity probe from this workspace could not be completed because outbound DNS/network access was unavailable. This is not evidence that the routing endpoint itself is down. Do not deploy the function until a successful route test and the remaining pre-deployment checks are complete.
+
 ## Request
 POST JSON:
 ```json
