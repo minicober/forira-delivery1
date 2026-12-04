@@ -17,6 +17,7 @@ export default function App() {
   const [pickup, setPickup] = useState('');
   const [dropoff, setDropoff] = useState('');
   const [details, setDetails] = useState('');
+  const [orderBusy, setOrderBusy] = useState(false);
 
   useEffect(() => {
     if (!supabase) { setAuthReady(true); return; }
@@ -62,12 +63,37 @@ export default function App() {
     if (error) Alert.alert('تعذر تسجيل الخروج', error.message);
   }
 
-  function submit() {
-    if (!pickup.trim() || !dropoff.trim()) {
-      Alert.alert('بيانات ناقصة', 'اكتب عنوان الاستلام وعنوان التسليم أولاً.');
+  async function submit() {
+    if (!supabase || !session) {
+      Alert.alert('سجّل الدخول أولاً', 'لازم تكون مسجل دخولك عشان تبعت طلب.');
       return;
     }
-    Alert.alert('الطلب غير مفعّل بعد', 'واجهة الطلب جاهزة، لكن إرسال الطلبات الفعلية لم يُفعّل بعد.');
+    if (!pickup.trim() || !dropoff.trim()) {
+      Alert.alert('بيانات ناقصة', 'اكتب عنوان الاستلام وعنوان التسليم بالتفصيل.');
+      return;
+    }
+    setOrderBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('create-order', {
+        body: {
+          pickup_address: pickup.trim(),
+          dropoff_address: dropoff.trim(),
+          package_description: details.trim(),
+        },
+      });
+      if (error) throw error;
+      if (!data?.order?.id) throw new Error(data?.error || 'لم يتم تأكيد إنشاء الطلب.');
+      const distance = Number(data.order.distance_km).toFixed(2);
+      const fee = Number(data.order.delivery_fee).toFixed(0);
+      Alert.alert('تم إرسال طلبك بنجاح', `المسافة: ${distance} كم\\nسعر التوصيل: ${fee} جنيه\\nالدفع عند الاستلام نقدًا.`);
+      setPickup('');
+      setDropoff('');
+      setDetails('');
+    } catch (error) {
+      Alert.alert('تعذر إرسال الطلب', error instanceof Error ? error.message : 'راجع العناوين وحاول مرة أخرى.');
+    } finally {
+      setOrderBusy(false);
+    }
   }
 
   if (!authReady) return <SafeAreaView style={styles.safe}><ActivityIndicator size="large" color={ORANGE} /></SafeAreaView>;
@@ -121,16 +147,16 @@ export default function App() {
                 <View style={styles.pinColumn}><View style={styles.greenDot}/><View style={styles.pinLine}/><View style={styles.orangeDot}/></View>
                 <View style={styles.addressFields}>
                   <Text style={styles.label}>عنوان الاستلام</Text>
-                  <TextInput value={pickup} onChangeText={setPickup} placeholder="اكتب مكان استلام الطلب" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
+                  <TextInput value={pickup} onChangeText={setPickup} placeholder="المنطقة، الشارع، رقم العقار أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
                   <Text style={styles.label}>عنوان التسليم</Text>
-                  <TextInput value={dropoff} onChangeText={setDropoff} placeholder="اكتب المكان اللي هنوصل له" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
+                  <TextInput value={dropoff} onChangeText={setDropoff} placeholder="المنطقة، الشارع، رقم العقار أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
                 </View>
               </View>
               <Text style={styles.label}>تفاصيل إضافية (اختياري)</Text>
               <TextInput value={details} onChangeText={setDetails} placeholder="قولنا أي معلومة تساعد الكابتن" placeholderTextColor="#98A5AC" style={[styles.input, styles.multiline]} multiline textAlign="right" />
-              <View style={styles.priceCard}><View><Text style={styles.priceCaption}>سعر التوصيل المبدئي</Text><Text style={styles.price}>20 جنيه</Text></View><Text style={styles.priceIcon}>💰</Text></View>
-              <Pressable onPress={submit} style={styles.button}><Text style={styles.buttonText}>اطلب التوصيل ←</Text></Pressable>
-              <Text style={styles.note}>السعر المعروض حد أدنى مبدئي، والطلب الفعلي لم يُفعّل بعد.</Text>
+              <View style={styles.priceCard}><View><Text style={styles.priceCaption}>سعر التوصيل</Text><Text style={styles.price}>يُحسب حسب المسافة</Text></View><Text style={styles.priceIcon}>💰</Text></View>
+              <Pressable disabled={orderBusy} onPress={submit} style={[styles.button, orderBusy && styles.disabled]}><Text style={styles.buttonText}>{orderBusy ? 'جاري تحديد المسافة وإرسال الطلب...' : 'اطلب التوصيل ←'}</Text></Pressable>
+              <Text style={styles.note}>اكتب العنوانين بالتفصيل. سيتم حساب المسافة والسعر تلقائيًا، والدفع نقدًا.</Text>
             </View>
           </>
         )}
