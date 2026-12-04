@@ -103,12 +103,18 @@ export default function App() {
       <Text style={s.label}>رقم اللوحة (اختياري)</Text><TextInput value={plate} onChangeText={setPlate} placeholder="رقم المركبة" placeholderTextColor="#98A5AC" style={s.input}/>
       <Pressable disabled={busy} onPress={saveDriver} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{busy?'جاري الحفظ…':'إرسال للمراجعة'}</Text></Pressable>
       <Text style={s.note}>بياناتك للمراجعة فقط. لن تستقبل طلبات قبل اعتماد الإدارة.</Text>
-    </View> : <View style={s.card}>
-      <Text style={s.eyebrow}>ملف الكابتن</Text><Text style={s.heading}>أهلاً يا {profile.full_name || 'كابتن فوريرا'} 👋</Text>
-      <View style={s.statusBox}><Text style={s.statusTitle}>حالة الحساب</Text><Text style={s.status}>{profile.verification_status==='approved'?'تم اعتماد الحساب':profile.verification_status==='rejected'?'الحساب يحتاج مراجعة الإدارة':'طلبك تحت المراجعة'}</Text></View>
-      <Text style={s.detail}>المركبة: موتوسيكل 🛵</Text>
-      <Text style={s.detail}>رقم اللوحة: {profile.vehicle_plate || 'غير مسجل'}</Text>
-      <Text style={s.note}>شاشة الطلبات ستظهر بعد اعتماد الحساب وتجهيز نظام توزيع الطلبات.</Text>
+    </View> : <View>
+      <View style={s.welcome}>
+        <View style={s.welcomeTop}><View style={s.brandMini}><Text style={s.brandMiniText}>FORIRA</Text><Text style={s.brandMiniCaption}>تطبيق الكابتن</Text></View><Text style={s.scooter}>🛵</Text></View>
+        <Text style={s.welcomeTitle}>أهلاً يا {profile.full_name || 'كابتن فوريرا'} 👋</Text>
+        <Text style={s.welcomeSub}>جاهز تبدأ مشوارك مع فوريرا؟</Text>
+        <View style={s.cityPill}><Text style={s.cityText}>📍 الإسكندرية</Text></View>
+      </View>
+      <View style={s.statusBox}><Text style={s.statusTitle}>حالة الحساب</Text><Text style={s.status}>{profile.verification_status==='approved'?'تم اعتماد الحساب ✓':profile.verification_status==='rejected'?'الحساب يحتاج مراجعة الإدارة':'طلبك تحت المراجعة'}</Text><Text style={s.statusHint}>{profile.verification_status==='approved'?'حسابك معتمد. سيتم تفعيل استقبال الطلبات عند اكتمال نظام التوزيع.':profile.verification_status==='rejected'?'تواصل مع الإدارة لمعرفة المطلوب.':'هنبلغك بعد مراجعة بياناتك من الإدارة.'}</Text></View>
+      <View style={s.statsRow}><View style={s.statCard}><Text style={s.statIcon}>🛵</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>طلبات اليوم</Text></View><View style={s.statCard}><Text style={s.statIcon}>⭐</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>التقييم</Text></View><View style={s.statCard}><Text style={s.statIcon}>💰</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>المحفظة</Text></View></View>
+      <View style={s.nextCard}><Text style={s.nextTitle}>طلبات التوصيل</Text><Text style={s.nextText}>سيظهر هنا الطلب المتاح لك بمجرد تشغيل نظام توزيع الطلبات واعتماد حسابك.</Text><View style={[s.button,s.buttonDisabled]}><Text style={s.buttonText}>طلبات قريبة • قريبًا</Text></View></View>
+      <View style={s.toolsTitle}><Text style={s.toolsTitleText}>بيانات الكابتن</Text></View>
+      <View style={s.infoCard}><Text style={s.infoText}>نوع الحساب: {profile.driver_type==='company'?'تابع للشركة':'كابتن مستقل'}</Text><Text style={s.infoText}>المركبة: موتوسيكل 🛵</Text><Text style={s.infoText}>رقم اللوحة: {profile.vehicle_plate || 'غير مسجل'}</Text></View>
       <Pressable onPress={logout} style={s.outline}><Text style={s.outlineText}>تسجيل الخروج</Text></Pressable>
     </View>}
     <View style={s.footer}><Text style={s.footerBrand}>FORIRA • CAPTAIN</Text><Text style={s.footerText}>اطلب وإحنا نوصل</Text></View>
@@ -116,6 +122,16 @@ export default function App() {
 }
 
 const s=StyleSheet.create({
+ welcome:{backgroundColor:NAVY,borderRadius:25,padding:21,marginBottom:14,overflow:'hidden'},
+ welcomeTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+ brandMini:{alignItems:'flex-start'},brandMiniText:{fontSize:27,fontWeight:'900',fontStyle:'italic',color:'#fff',letterSpacing:1.5},brandMiniCaption:{fontSize:12,color:'#FFD4B8',fontWeight:'800'},
+ scooter:{fontSize:48,color:ORANGE},welcomeTitle:{fontSize:23,fontWeight:'900',color:'#fff',textAlign:'right',marginTop:20},welcomeSub:{fontSize:13,color:'#DCE8ED',textAlign:'right',marginTop:5},
+ cityPill:{alignSelf:'flex-end',backgroundColor:'#21475D',borderRadius:18,paddingHorizontal:12,paddingVertical:7,marginTop:13},cityText:{color:'#fff',fontSize:12,fontWeight:'800'},
+ statusHint:{color:'#795A47',fontSize:12,textAlign:'right',marginTop:6,lineHeight:19},
+ statsRow:{flexDirection:'row',gap:8,marginBottom:14},statCard:{flex:1,backgroundColor:'#fff',borderRadius:17,paddingVertical:15,paddingHorizontal:5,alignItems:'center',borderWidth:1,borderColor:'#E5EDF1'},statIcon:{fontSize:24},statValue:{fontSize:23,fontWeight:'900',color:NAVY,marginTop:6},statLabel:{fontSize:11,fontWeight:'800',color:'#506471',marginTop:3},
+ nextCard:{backgroundColor:'#fff',borderRadius:20,padding:17,borderWidth:1,borderColor:'#E5EDF1',marginBottom:14},nextTitle:{fontSize:18,fontWeight:'900',color:NAVY,textAlign:'right'},nextText:{fontSize:12,color:'#667780',textAlign:'right',lineHeight:20,marginTop:7},buttonDisabled:{opacity:.58,marginTop:14},
+ toolsTitle:{borderRightWidth:4,borderRightColor:ORANGE,paddingRight:10,marginBottom:9},toolsTitleText:{fontSize:17,fontWeight:'900',color:NAVY,textAlign:'right'},
+ infoCard:{backgroundColor:'#fff',borderRadius:17,padding:15,borderWidth:1,borderColor:'#E5EDF1'},infoText:{fontSize:13,color:'#354D5B',textAlign:'right',marginVertical:5},
  safe:{flex:1,backgroundColor:'#F3F6F8'},page:{flexGrow:1,padding:16,paddingBottom:28},
  hero:{backgroundColor:NAVY,borderRadius:26,padding:21,marginBottom:18},
  brandRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},brand:{fontSize:29,fontWeight:'900',letterSpacing:2,color:'#fff'},tag:{fontSize:14,color:'#FFD4B8',fontWeight:'800'},logo:{fontSize:57,backgroundColor:ORANGE,overflow:'hidden',borderRadius:20,padding:7},
