@@ -43,9 +43,10 @@ Deno.serve(async (req: Request) => {
     if (authError || !authData.user) return json(401, { error: "Invalid session" });
     const userId = authData.user.id;
 
+    // Live schema column is "is_active" (not "active").
     const { data: profile, error: profileError } = await supabase
-      .from("profiles").select("role, active").eq("id", userId).single();
-    if (profileError || !profile || profile.role !== "customer" || profile.active === false) {
+      .from("profiles").select("role, is_active").eq("id", userId).single();
+    if (profileError || !profile || profile.role !== "customer" || profile.is_active === false) {
       return json(403, { error: "An active customer account is required" });
     }
 
@@ -59,7 +60,7 @@ Deno.serve(async (req: Request) => {
       return json(400, { error: "Valid pickup and dropoff addresses are required" });
     }
     if (packageDescription.length > 1000) return json(400, { error: "Package description is too long" });
-    if (![pickup_lat, dropoff_lat].every((v) => validCoordinate(v,  -90, 90)) ||
+    if (![pickup_lat, dropoff_lat].every((v) => validCoordinate(v, -90, 90)) ||
         ![pickup_lng, dropoff_lng].every((v) => validCoordinate(v, -180, 180))) {
       return json(400, { error: "Valid pickup and dropoff coordinates are required" });
     }
