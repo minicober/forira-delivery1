@@ -1,6 +1,6 @@
 # Supabase Edge Function: create-order
 
-This function is a source-controlled implementation draft. It is **not deployed** by this commit.
+This function is a source-controlled implementation draft. It is **not deployed**.
 
 ## Purpose
 - Requires a valid signed-in Supabase user JWT.
@@ -33,7 +33,7 @@ POST JSON:
 The client must send a Supabase access token in the Authorization Bearer header. The server ignores client-supplied distance, fee, status, driver, and payment fields.
 
 ## Important pre-deployment checks
-1. Confirm the live `profiles` table has `role` and `active` columns and the pricing table has `base_fee`, `price_per_km`, and `minimum_fee`.
+1. Confirm the live `profiles` table has `role` and `is_active` columns and the pricing table has `base_fee`, `price_per_km`, and `minimum_fee`.
 2. Confirm the Edge Function's JWT verification is enabled.
 3. Confirm the caller can SELECT its own profile and pricing row, and INSERT an order under the existing RLS policies.
 4. Validate coordinates against a trusted geocoding result before production. This function calculates a route between submitted coordinates; it does not independently prove that those coordinates match the typed addresses.
