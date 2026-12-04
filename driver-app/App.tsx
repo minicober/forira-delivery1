@@ -21,6 +21,7 @@ export default function App() {
   const [driverType, setDriverType] = useState('independent');
   const [profile, setProfile] = useState<any>(null);
   const [orders, setOrders] = useState<any[]>([]);
+  const [availableOrders, setAvailableOrders] = useState<any[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
 
   useEffect(() => {
@@ -40,24 +41,56 @@ export default function App() {
     if (!supabase || !session) return;
     setOrdersLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('delivery_orders')
-        .select('id, pickup_address, dropoff_address, package_description, distance_km, delivery_fee, status, created_at')
-        .eq('driver_id', session.user.id)
-        .in('status', ['accepted', 'picked_up'])
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      setOrders(data || []);
+      const [{ data: assigned, error: assignedError }, { data: available, error: availableError }] = await Promise.all([
+        supabase.from('delivery_orders')
+          .select('id, pickup_address, dropoff_address, package_description, distance_km, delivery_fee, status, created_at')
+          .eq('driver_id', session.user.id).in('status', ['accepted', 'picked_up'])
+          .order('created_at', { ascending: false }),
+        supabase.from('delivery_orders')
+          .select('id, pickup_address, dropoff_address, package_description, distance_km, delivery_fee, status, created_at')
+          .eq('status', 'pending').is('driver_id', null)
+          .order('created_at', { ascending: true })
+      ]);
+      if (assignedError) throw assignedError;
+      if (availableError) throw availableError;
+      setOrders(assigned || []);
+      setAvailableOrders(available || []);
     } catch (e) {
       Alert.alert('تعذر تحميل الطلبات', e instanceof Error ? e.message : 'حاول مرة أخرى');
-    } finally {
-      setOrdersLoading(false);
-    }
+    } finally { setOrdersLoading(false); }
+  }
+
+  async function claimOrder(orderId: string) {
+    if (!supabase) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase.rpc('forira_claim_order', { p_order_id: orderId });
+      if (error) throw error;
+      Alert.alert('تم قبول الطلب', 'الطلب أصبح مسندًا إليك.');
+      await loadAssignedOrders();
+      const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type').eq('user_id', session!.user.id).maybeSingle();
+      setProfile(data);
+    } catch (e) { Alert.alert('تعذر قبول الطلب', e instanceof Error ? e.message : 'قد يكون كابتن آخر قبله. حدّث القائمة.'); }
+    finally { setBusy(false); }
+  }
+
+  async function advanceOrder(orderId: string, nextStatus: 'picked_up' | 'delivered') {
+    if (!supabase) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase.rpc('forira_update_order_status', { p_order_id: orderId, p_new_status: nextStatus });
+      if (error) throw error;
+      Alert.alert('تم تحديث الطلب', nextStatus === 'picked_up' ? 'تم تسجيل استلام الشحنة.' : 'تم تسليم الطلب بنجاح.');
+      await loadAssignedOrders();
+      const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type').eq('user_id', session!.user.id).maybeSingle();
+      setProfile(data);
+    } catch (e) { Alert.alert('تعذر تحديث الطلب', e instanceof Error ? e.message : 'حاول مرة أخرى'); }
+    finally { setBusy(false); }
   }
 
   useEffect(() => {
     if (session && profile?.verification_status === 'approved') loadAssignedOrders();
-    else setOrders([]);
+    else { setOrders([]); setAvailableOrders([]); }
   }, [session, profile?.verification_status]);
 
   async function auth() {
@@ -136,15 +169,25 @@ export default function App() {
         <Text style={s.welcomeSub}>جاهز تبدأ مشوارك مع فوريرا؟</Text>
         <View style={s.cityPill}><Text style={s.cityText}>📍 الإسكندرية</Text></View>
       </View>
-      <View style={s.statusBox}><Text style={s.statusTitle}>حالة الحساب</Text><Text style={s.status}>{profile.verification_status==='approved'?'تم اعتماد الحساب ✓':profile.verification_status==='rejected'?'الحساب يحتاج مراجعة الإدارة':'طلبك تحت المراجعة'}</Text><Text style={s.statusHint}>{profile.verification_status==='approved'?'حسابك معتمد. سيتم تفعيل استقبال الطلبات عند اكتمال نظام التوزيع.':profile.verification_status==='rejected'?'تواصل مع الإدارة لمعرفة المطلوب.':'هنبلغك بعد مراجعة بياناتك من الإدارة.'}</Text></View>
+      <View style={s.statusBox}><Text style={s.statusTitle}>حالة الحساب</Text><Text style={s.status}>{profile.verification_status==='approved'?'تم اعتماد الحساب ✓':profile.verification_status==='rejected'?'الحساب يحتاج مراجعة الإدارة':'طلبك تحت المراجعة'}</Text><Text style={s.statusHint}>{profile.verification_status==='approved'?'حسابك معتمد. يمكنك استقبال طلب متاح ثم تحديث حالته حتى التسليم.':profile.verification_status==='rejected'?'تواصل مع الإدارة لمعرفة المطلوب.':'هنبلغك بعد مراجعة بياناتك من الإدارة.'}</Text></View>
       <View style={s.statsRow}><View style={s.statCard}><Text style={s.statIcon}>🛵</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>طلبات اليوم</Text></View><View style={s.statCard}><Text style={s.statIcon}>⭐</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>التقييم</Text></View><View style={s.statCard}><Text style={s.statIcon}>💰</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>المحفظة</Text></View></View>
       <View style={s.nextCard}>
-        <View style={s.ordersHeader}><Text style={s.nextTitle}>طلباتك المسندة</Text><Pressable onPress={loadAssignedOrders} disabled={ordersLoading} style={s.refreshButton}><Text style={s.refreshText}>{ordersLoading?'جاري التحديث…':'تحديث ↻'}</Text></Pressable></View>
-        {profile.verification_status !== 'approved' ? <Text style={s.nextText}>طلبات التوصيل هتظهر بعد اعتماد حسابك من الإدارة.</Text> : orders.length === 0 ? <Text style={s.nextText}>مفيش طلبات مسندة ليك حاليًا. اسحب لتحديث القائمة أو اضغط تحديث.</Text> : orders.map(order => <View key={order.id} style={s.orderItem}>
-          <Text style={s.orderStatus}>{order.status === 'picked_up' ? 'تم استلام الشحنة' : 'طلب جديد مسند إليك'}</Text>
-          <Text style={s.orderLine}>من: {order.pickup_address}</Text>
-          <Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
+        <View style={s.ordersHeader}><Text style={s.nextTitle}>طلبات متاحة للاستلام</Text><Pressable onPress={loadAssignedOrders} disabled={ordersLoading} style={s.refreshButton}><Text style={s.refreshText}>{ordersLoading?'جاري التحديث…':'تحديث ↻'}</Text></Pressable></View>
+        {profile.verification_status !== 'approved' ? <Text style={s.nextText}>طلبات التوصيل هتظهر بعد اعتماد حسابك من الإدارة.</Text> : !profile.is_available ? <Text style={s.nextText}>أنت مش متاح حاليًا لاستقبال طلب جديد. سلّم الطلب الحالي أولًا أو اطلب من الإدارة تفعيلك.</Text> : availableOrders.length === 0 ? <Text style={s.nextText}>لا توجد طلبات متاحة حاليًا. اضغط تحديث لاحقًا.</Text> : availableOrders.map(order => <View key={order.id} style={s.orderItem}>
+          <Text style={s.orderStatus}>طلب توصيل جديد</Text>
+          <Text style={s.orderLine}>من: {order.pickup_address}</Text><Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
+          <Text style={s.orderLine}>المحتويات: {order.package_description || 'طرد'}</Text>
           <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
+          <Pressable disabled={busy} onPress={()=>claimOrder(order.id)} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>قبول الطلب</Text></Pressable>
+        </View>)}
+      </View>
+      <View style={s.nextCard}>
+        <Text style={s.nextTitle}>طلباتك المسندة</Text>
+        {orders.length === 0 ? <Text style={s.nextText}>لا توجد طلبات قيد التنفيذ حاليًا.</Text> : orders.map(order => <View key={order.id} style={s.orderItem}>
+          <Text style={s.orderStatus}>{order.status === 'picked_up' ? 'تم استلام الشحنة' : 'تم إسناد الطلب إليك'}</Text>
+          <Text style={s.orderLine}>من: {order.pickup_address}</Text><Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
+          <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
+          {order.status === 'accepted' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'picked_up')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>تأكيد استلام الشحنة</Text></Pressable> : <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'delivered')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>تأكيد التسليم</Text></Pressable>}
         </View>)}
       </View>
       <View style={s.toolsTitle}><Text style={s.toolsTitleText}>بيانات الكابتن</Text></View>
