@@ -1,0 +1,32 @@
+name: FORIRA Captain EAS Link
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  link-captain-project:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: driver-app
+    steps:
+      - name: Check out FORIRA
+        uses: actions/checkout@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Install EAS CLI and authenticate
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Link the existing FORIRA Captain Expo project
+        run: eas init --force --non-interactive
+      - name: Show the linked project configuration
+        run: |
+          echo "Captain Expo configuration:"
+          cat app.json
