@@ -20,6 +20,8 @@ export default function App() {
   const [plate, setPlate] = useState('');
   const [driverType, setDriverType] = useState('independent');
   const [profile, setProfile] = useState<any>(null);
+  const [orders, setOrders] = useState<any[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
 
   useEffect(() => {
     if (!supabase) { setReady(true); return; }
@@ -33,6 +35,30 @@ export default function App() {
     supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type')
       .eq('user_id', session.user.id).maybeSingle().then(({ data }) => setProfile(data));
   }, [session]);
+
+  async function loadAssignedOrders() {
+    if (!supabase || !session) return;
+    setOrdersLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('delivery_orders')
+        .select('id, pickup_address, dropoff_address, package_description, distance_km, delivery_fee, status, created_at')
+        .eq('driver_id', session.user.id)
+        .in('status', ['accepted', 'picked_up'])
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      setOrders(data || []);
+    } catch (e) {
+      Alert.alert('تعذر تحميل الطلبات', e instanceof Error ? e.message : 'حاول مرة أخرى');
+    } finally {
+      setOrdersLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (session && profile?.verification_status === 'approved') loadAssignedOrders();
+    else setOrders([]);
+  }, [session, profile?.verification_status]);
 
   async function auth() {
     if (!supabase) return Alert.alert('الإعداد ناقص', 'اتصال قاعدة البيانات غير مضبوط في نسخة الكابتن.');
@@ -112,7 +138,15 @@ export default function App() {
       </View>
       <View style={s.statusBox}><Text style={s.statusTitle}>حالة الحساب</Text><Text style={s.status}>{profile.verification_status==='approved'?'تم اعتماد الحساب ✓':profile.verification_status==='rejected'?'الحساب يحتاج مراجعة الإدارة':'طلبك تحت المراجعة'}</Text><Text style={s.statusHint}>{profile.verification_status==='approved'?'حسابك معتمد. سيتم تفعيل استقبال الطلبات عند اكتمال نظام التوزيع.':profile.verification_status==='rejected'?'تواصل مع الإدارة لمعرفة المطلوب.':'هنبلغك بعد مراجعة بياناتك من الإدارة.'}</Text></View>
       <View style={s.statsRow}><View style={s.statCard}><Text style={s.statIcon}>🛵</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>طلبات اليوم</Text></View><View style={s.statCard}><Text style={s.statIcon}>⭐</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>التقييم</Text></View><View style={s.statCard}><Text style={s.statIcon}>💰</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>المحفظة</Text></View></View>
-      <View style={s.nextCard}><Text style={s.nextTitle}>طلبات التوصيل</Text><Text style={s.nextText}>سيظهر هنا الطلب المتاح لك بمجرد تشغيل نظام توزيع الطلبات واعتماد حسابك.</Text><View style={[s.button,s.buttonDisabled]}><Text style={s.buttonText}>طلبات قريبة • قريبًا</Text></View></View>
+      <View style={s.nextCard}>
+        <View style={s.ordersHeader}><Text style={s.nextTitle}>طلباتك المسندة</Text><Pressable onPress={loadAssignedOrders} disabled={ordersLoading} style={s.refreshButton}><Text style={s.refreshText}>{ordersLoading?'جاري التحديث…':'تحديث ↻'}</Text></Pressable></View>
+        {profile.verification_status !== 'approved' ? <Text style={s.nextText}>طلبات التوصيل هتظهر بعد اعتماد حسابك من الإدارة.</Text> : orders.length === 0 ? <Text style={s.nextText}>مفيش طلبات مسندة ليك حاليًا. اسحب لتحديث القائمة أو اضغط تحديث.</Text> : orders.map(order => <View key={order.id} style={s.orderItem}>
+          <Text style={s.orderStatus}>{order.status === 'picked_up' ? 'تم استلام الشحنة' : 'طلب جديد مسند إليك'}</Text>
+          <Text style={s.orderLine}>من: {order.pickup_address}</Text>
+          <Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
+          <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
+        </View>)}
+      </View>
       <View style={s.toolsTitle}><Text style={s.toolsTitleText}>بيانات الكابتن</Text></View>
       <View style={s.infoCard}><Text style={s.infoText}>نوع الحساب: {profile.driver_type==='company'?'تابع للشركة':'كابتن مستقل'}</Text><Text style={s.infoText}>المركبة: موتوسيكل 🛵</Text><Text style={s.infoText}>رقم اللوحة: {profile.vehicle_plate || 'غير مسجل'}</Text></View>
       <Pressable onPress={logout} style={s.outline}><Text style={s.outlineText}>تسجيل الخروج</Text></Pressable>
@@ -129,6 +163,12 @@ const s=StyleSheet.create({
  cityPill:{alignSelf:'flex-end',backgroundColor:'#21475D',borderRadius:18,paddingHorizontal:12,paddingVertical:7,marginTop:13},cityText:{color:'#fff',fontSize:12,fontWeight:'800'},
  statusHint:{color:'#795A47',fontSize:12,textAlign:'right',marginTop:6,lineHeight:19},
  statsRow:{flexDirection:'row',gap:8,marginBottom:14},statCard:{flex:1,backgroundColor:'#fff',borderRadius:17,paddingVertical:15,paddingHorizontal:5,alignItems:'center',borderWidth:1,borderColor:'#E5EDF1'},statIcon:{fontSize:24},statValue:{fontSize:23,fontWeight:'900',color:NAVY,marginTop:6},statLabel:{fontSize:11,fontWeight:'800',color:'#506471',marginTop:3},
+ ordersHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+ refreshButton:{backgroundColor:'#FFF3EA',paddingHorizontal:11,paddingVertical:7,borderRadius:12},refreshText:{fontSize:12,color:ORANGE,fontWeight:'900'},
+ orderItem:{borderTopWidth:1,borderTopColor:'#E8EEF1',paddingTop:12,marginTop:12},
+ orderStatus:{fontSize:14,fontWeight:'900',color:ORANGE,textAlign:'right',marginBottom:6},
+ orderLine:{fontSize:13,color:'#354D5B',textAlign:'right',lineHeight:21},
+ orderMeta:{fontSize:12,color:'#687B85',textAlign:'right',marginTop:5,fontWeight:'800'},
  nextCard:{backgroundColor:'#fff',borderRadius:20,padding:17,borderWidth:1,borderColor:'#E5EDF1',marginBottom:14},nextTitle:{fontSize:18,fontWeight:'900',color:NAVY,textAlign:'right'},nextText:{fontSize:12,color:'#667780',textAlign:'right',lineHeight:20,marginTop:7},buttonDisabled:{opacity:.58,marginTop:14},
  toolsTitle:{borderRightWidth:4,borderRightColor:ORANGE,paddingRight:10,marginBottom:9},toolsTitleText:{fontSize:17,fontWeight:'900',color:NAVY,textAlign:'right'},
  infoCard:{backgroundColor:'#fff',borderRadius:17,padding:15,borderWidth:1,borderColor:'#E5EDF1'},infoText:{fontSize:13,color:'#354D5B',textAlign:'right',marginVertical:5},
