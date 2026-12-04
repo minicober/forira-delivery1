@@ -19,6 +19,26 @@ function validCoordinate(value: unknown, min: number, max: number): value is num
   return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
 }
 
+async function geocodeAlexandria(address: string, apiKey: string): Promise<{ lat: number; lng: number } | null> {
+  const url = new URL("https://api.geoapify.com/v1/geocode/search");
+  url.searchParams.set("text", `${address}, Alexandria, Egypt`);
+  url.searchParams.set("filter", "rect:29.7,30.9,30.2,31.4");
+  url.searchParams.set("format", "json");
+  url.searchParams.set("limit", "1");
+  url.searchParams.set("apiKey", apiKey);
+  const response = await fetch(url, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) return null;
+  const result = await response.json();
+  const item = result?.results?.[0];
+  const lat = item?.lat;
+  const lng = item?.lon;
+  if (!validCoordinate(lat, 30.9, 31.4) || !validCoordinate(lng, 29.7, 30.2)) return null;
+  return { lat, lng };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json(405, { error: "Method not allowed" });
@@ -52,16 +72,23 @@ Deno.serve(async (req: Request) => {
     const pickupAddress = typeof body.pickup_address === "string" ? body.pickup_address.trim() : "";
     const dropoffAddress = typeof body.dropoff_address === "string" ? body.dropoff_address.trim() : "";
     const packageDescription = typeof body.package_description === "string" ? body.package_description.trim() : "";
-    const { pickup_lat, pickup_lng, dropoff_lat, dropoff_lng } = body;
-
     if (!pickupAddress || pickupAddress.length > 500 || !dropoffAddress || dropoffAddress.length > 500) {
-      return json(400, { error: "Valid pickup and dropoff addresses are required" });
+      return json(400, { error: "اكتب عنوان الاستلام والتسليم بالتفصيل" });
     }
     if (packageDescription.length > 1000) return json(400, { error: "Package description is too long" });
-    if (![pickup_lat, dropoff_lat].every((v) => validCoordinate(v, -90, 90)) ||
-        ![pickup_lng, dropoff_lng].every((v) => validCoordinate(v, -180, 180))) {
-      return json(400, { error: "Valid pickup and dropoff coordinates are required" });
+
+    // Resolve typed addresses on the server; the Geoapify key never reaches the mobile app.
+    const [pickupPoint, dropoffPoint] = await Promise.all([
+      geocodeAlexandria(pickupAddress, geoapifyKey),
+      geocodeAlexandria(dropoffAddress, geoapifyKey),
+    ]);
+    if (!pickupPoint || !dropoffPoint) {
+      return json(422, { error: "تعذر تحديد أحد العنوانين داخل الإسكندرية. أضف اسم المنطقة والشارع ورقم العقار أو علامة مميزة." });
     }
+    const pickup_lat = pickupPoint.lat;
+    const pickup_lng = pickupPoint.lng;
+    const dropoff_lat = dropoffPoint.lat;
+    const dropoff_lng = dropoffPoint.lng;
 
     const { data: pricing, error: pricingError } = await supabase
       .from("pricing_settings")
