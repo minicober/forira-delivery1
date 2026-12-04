@@ -6,6 +6,14 @@
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
-    "android": { "package": "com.forira.driver", "versionCode": 1 }
+    "android": {
+      "package": "com.forira.driver",
+      "versionCode": 1
+    },
+    "extra": {
+      "eas": {
+        "projectId": "d7260204-8058-4889-9f85-89ee71a57a15"
+      }
+    }
   }
 }
