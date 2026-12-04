@@ -1,6 +1,5 @@
 // FORIRA: create a cash delivery order using the signed-in customer's JWT.
-// Requires an OSRM-compatible routing service configured as ROUTING_API_BASE_URL.
-// Do not use the public OSRM demo server for production traffic.
+// Routing is provided by Geoapify. Keep GEOAPIFY_API_KEY in Supabase secrets only.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
@@ -29,9 +28,9 @@ Deno.serve(async (req: Request) => {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-  const routingBase = Deno.env.get("ROUTING_API_BASE_URL");
+  const geoapifyKey = Deno.env.get("GEOAPIFY_API_KEY");
   if (!supabaseUrl || !anonKey) return json(500, { error: "Server configuration incomplete" });
-  if (!routingBase) return json(503, { error: "Routing service is not configured yet" });
+  if (!geoapifyKey) return json(503, { error: "Routing service is not configured yet" });
 
   const supabase = createClient(supabaseUrl, anonKey, {
     global: { headers: { Authorization: authorization } },
@@ -43,7 +42,6 @@ Deno.serve(async (req: Request) => {
     if (authError || !authData.user) return json(401, { error: "Invalid session" });
     const userId = authData.user.id;
 
-    // Live schema column is "is_active" (not "active").
     const { data: profile, error: profileError } = await supabase
       .from("profiles").select("role, is_active").eq("id", userId).single();
     if (profileError || !profile || profile.role !== "customer" || profile.is_active === false) {
@@ -71,12 +69,29 @@ Deno.serve(async (req: Request) => {
       .eq("id", 1).single();
     if (pricingError || !pricing) return json(500, { error: "Pricing settings unavailable" });
 
-    const routeUrl = `${routingBase.replace(/\/$/, "")}/route/v1/driving/${pickup_lng},${pickup_lat};${dropoff_lng},${dropoff_lat}?overview=false&alternatives=false&steps=false`;
-    const routeResponse = await fetch(routeUrl, { headers: { "Accept": "application/json" } });
-    if (!routeResponse.ok) return json(502, { error: "Routing service failed" });
+    // Geoapify expects latitude,longitude waypoint pairs and returns route distance in meters.
+    const waypoints = `${pickup_lat},${pickup_lng}|${dropoff_lat},${dropoff_lng}`;
+    const routeUrl = new URL("https://api.geoapify.com/v1/routing");
+    routeUrl.searchParams.set("waypoints", waypoints);
+    routeUrl.searchParams.set("mode", "drive");
+    routeUrl.searchParams.set("apiKey", geoapifyKey);
+
+    const routeResponse = await fetch(routeUrl, {
+      headers: { "Accept": "application/json" },
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!routeResponse.ok) {
+      // Do not expose provider response bodies or the API key to callers.
+      return json(routeResponse.status === 429 ? 503 : 502, {
+        error: routeResponse.status === 429
+          ? "Routing service daily limit reached"
+          : "Routing service failed",
+      });
+    }
+
     const route = await routeResponse.json();
-    const meters = route?.routes?.[0]?.distance;
-    if (route?.code !== "Ok" || typeof meters !== "number" || !Number.isFinite(meters) || meters <= 0) {
+    const meters = route?.features?.[0]?.properties?.distance;
+    if (typeof meters !== "number" || !Number.isFinite(meters) || meters <= 0) {
       return json(422, { error: "No valid driving route found" });
     }
 
@@ -106,7 +121,7 @@ Deno.serve(async (req: Request) => {
       .single();
 
     if (insertError || !order) return json(400, { error: "Order could not be created" });
-    return json(201, { order });
+    return json(201, { order, routing_attribution: "Powered by Geoapify" });
   } catch {
     return json(400, { error: "Invalid request or order data" });
   }
