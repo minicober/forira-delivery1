@@ -18,7 +18,6 @@ export default function App() {
   const [phone, setPhone] = useState('');
   const [nationalId, setNationalId] = useState('');
   const [plate, setPlate] = useState('');
-  const [vehicle, setVehicle] = useState('motorcycle');
   const [driverType, setDriverType] = useState('independent');
   const [profile, setProfile] = useState<any>(null);
 
@@ -61,7 +60,7 @@ export default function App() {
     try {
       const { error } = await supabase.from('driver_profiles').insert({
         user_id: session.user.id, full_name: name.trim(), phone: phone.trim(),
-        national_id: nationalId.trim(), vehicle_type: vehicle, vehicle_plate: plate.trim() || null,
+        national_id: nationalId.trim(), vehicle_type: 'motorcycle', vehicle_plate: plate.trim() || null,
         driver_type: driverType, verification_status: 'pending', is_available: false
       });
       if (error) throw error;
@@ -95,19 +94,19 @@ export default function App() {
       <Pressable disabled={busy} onPress={auth} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{busy?'جاري التنفيذ…':signup?'إنشاء حساب كابتن':'تسجيل الدخول'}</Text></Pressable>
       <Pressable onPress={()=>setSignup(!signup)} style={s.link}><Text style={s.linkText}>{signup?'عندي حساب بالفعل — دخول':'كابتن جديد؟ أنشئ حسابك'}</Text></Pressable>
     </View> : !profile ? <View style={s.card}>
-      <Text style={s.eyebrow}>خطوة واحدة قبل المراجعة</Text><Text style={s.heading}>بيانات الكابتن والمركبة</Text>
+      <Text style={s.eyebrow}>خطوة واحدة قبل المراجعة</Text><Text style={s.heading}>بيانات الكابتن والموتوسيكل</Text>
       <Text style={s.label}>الاسم بالكامل</Text><TextInput value={name} onChangeText={setName} placeholder="اسمك كما بالبطاقة" placeholderTextColor="#98A5AC" style={s.input}/>
       <Text style={s.label}>رقم الهاتف</Text><TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="01xxxxxxxxx" placeholderTextColor="#98A5AC" style={s.input}/>
       <Text style={s.label}>الرقم القومي</Text><TextInput value={nationalId} onChangeText={setNationalId} keyboardType="number-pad" placeholder="14 رقم" placeholderTextColor="#98A5AC" style={s.input}/>
       <Text style={s.label}>نوع الكابتن</Text><View style={s.choices}><Pressable onPress={()=>setDriverType('independent')} style={[s.choice,driverType==='independent'&&s.selected]}><Text style={s.choiceText}>مستقل</Text></Pressable><Pressable onPress={()=>setDriverType('company')} style={[s.choice,driverType==='company'&&s.selected]}><Text style={s.choiceText}>تابع للشركة</Text></Pressable></View>
-      <Text style={s.label}>نوع المركبة</Text><View style={s.choices}>{[['motorcycle','موتوسيكل'],['car','سيارة'],['bicycle','دراجة']].map(([v,l])=><Pressable key={v} onPress={()=>setVehicle(v)} style={[s.choice,vehicle===v&&s.selected]}><Text style={s.choiceText}>{l}</Text></Pressable>)}</View>
+      <Text style={s.label}>نوع المركبة</Text><View style={[s.input,{backgroundColor:'#FFF3EA',borderColor:'#FFD2B5'}]}><Text style={{color:NAVY,fontWeight:'900',textAlign:'right'}}>🛵 موتوسيكل فقط</Text></View>
       <Text style={s.label}>رقم اللوحة (اختياري)</Text><TextInput value={plate} onChangeText={setPlate} placeholder="رقم المركبة" placeholderTextColor="#98A5AC" style={s.input}/>
       <Pressable disabled={busy} onPress={saveDriver} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{busy?'جاري الحفظ…':'إرسال للمراجعة'}</Text></Pressable>
       <Text style={s.note}>بياناتك للمراجعة فقط. لن تستقبل طلبات قبل اعتماد الإدارة.</Text>
     </View> : <View style={s.card}>
       <Text style={s.eyebrow}>ملف الكابتن</Text><Text style={s.heading}>أهلاً يا {profile.full_name || 'كابتن فوريرا'} 👋</Text>
       <View style={s.statusBox}><Text style={s.statusTitle}>حالة الحساب</Text><Text style={s.status}>{profile.verification_status==='approved'?'تم اعتماد الحساب':profile.verification_status==='rejected'?'الحساب يحتاج مراجعة الإدارة':'طلبك تحت المراجعة'}</Text></View>
-      <Text style={s.detail}>المركبة: {profile.vehicle_type==='motorcycle'?'موتوسيكل':profile.vehicle_type==='car'?'سيارة':'دراجة'}</Text>
+      <Text style={s.detail}>المركبة: موتوسيكل 🛵</Text>
       <Text style={s.detail}>رقم اللوحة: {profile.vehicle_plate || 'غير مسجل'}</Text>
       <Text style={s.note}>شاشة الطلبات ستظهر بعد اعتماد الحساب وتجهيز نظام توزيع الطلبات.</Text>
       <Pressable onPress={logout} style={s.outline}><Text style={s.outlineText}>تسجيل الخروج</Text></Pressable>
