@@ -4,7 +4,8 @@ import { StatusBar } from 'expo-status-bar';
 import { supabase, isSupabaseConfigured } from './src/lib/supabase';
 import type { Session } from '@supabase/supabase-js';
 
-const BRAND = '#123B52';
+const NAVY = '#102E43';
+const ORANGE = '#FF7417';
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -23,9 +24,7 @@ export default function App() {
       setSession(data.session);
       setAuthReady(true);
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
     return () => listener.subscription.unsubscribe();
   }, []);
 
@@ -43,9 +42,8 @@ export default function App() {
       if (isSignUp) {
         const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
         if (error) throw error;
-        if (data.session) {
-          Alert.alert('تم إنشاء الحساب', 'حسابك جاهز لتسجيل الدخول.');
-        } else {
+        if (data.session) Alert.alert('تم إنشاء الحساب', 'حسابك جاهز لتسجيل الدخول.');
+        else {
           Alert.alert('راجع بريدك الإلكتروني', 'تم إنشاء الحساب. افتح رسالة التأكيد ثم ارجع وسجّل الدخول.');
           setIsSignUp(false);
         }
@@ -55,9 +53,7 @@ export default function App() {
       }
     } catch (error) {
       Alert.alert('تعذر إكمال العملية', error instanceof Error ? error.message : 'حاول مرة أخرى.');
-    } finally {
-      setAuthBusy(false);
-    }
+    } finally { setAuthBusy(false); }
   }
 
   async function handleSignOut() {
@@ -71,77 +67,135 @@ export default function App() {
       Alert.alert('بيانات ناقصة', 'اكتب عنوان الاستلام وعنوان التسليم أولاً.');
       return;
     }
-    Alert.alert('الطلب غير مفعّل بعد', 'تم تجهيز واجهة الطلب، لكن إرسال الطلبات الفعلية سيُفعّل بعد تأمين سياسات قاعدة البيانات وحساب السعر من الخادم.');
+    Alert.alert('الطلب غير مفعّل بعد', 'واجهة الطلب جاهزة، لكن إرسال الطلبات الفعلية لم يُفعّل بعد.');
   }
 
-  if (!authReady) {
-    return <SafeAreaView style={styles.safe}><ActivityIndicator size="large" color={BRAND} /></SafeAreaView>;
-  }
+  if (!authReady) return <SafeAreaView style={styles.safe}><ActivityIndicator size="large" color={ORANGE} /></SafeAreaView>;
 
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar style="light" />
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <View style={styles.header}>
-          <Text style={styles.logo}>FORIRA</Text>
-          <Text style={styles.tagline}>اطلب وإحنا نوصل</Text>
-          <Text style={styles.city}>خدمة توصيل داخل الإسكندرية</Text>
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <View style={styles.hero}>
+          <View style={styles.topLine}>
+            <View><Text style={styles.brand}>FORIRA</Text><Text style={styles.tagline}>اطلب وإحنا نوصل</Text></View>
+            <View style={styles.logoMark}><Text style={styles.logoEmoji}>📦</Text></View>
+          </View>
+          <View style={styles.heroBottom}>
+            <View style={styles.heroCopy}>
+              <Text style={styles.heroTitle}>مشوارك علينا!</Text>
+              <Text style={styles.heroSub}>ابعت طلبك من مكانك… ومندوب فوريرا يوصّله</Text>
+            </View>
+            <Text style={styles.scooter}>🛵</Text>
+          </View>
+          <View style={styles.routePill}><Text style={styles.routeText}>📍 توصيل داخل الإسكندرية</Text></View>
         </View>
+
         {!session ? (
           <View style={styles.card}>
-            <Text style={styles.title}>{isSignUp ? 'إنشاء حساب عميل' : 'تسجيل الدخول'}</Text>
+            <Text style={styles.eyebrow}>أهلاً بيك في فوريرا</Text>
+            <Text style={styles.title}>{isSignUp ? 'حساب جديد في خطوات بسيطة' : 'سجّل دخولك وابدأ'}</Text>
             <Text style={styles.label}>البريد الإلكتروني</Text>
-            <TextInput value={email} onChangeText={setEmail} placeholder="name@example.com" placeholderTextColor="#89949B" style={styles.input} autoCapitalize="none" keyboardType="email-address" textAlign="left" />
+            <TextInput value={email} onChangeText={setEmail} placeholder="name@example.com" placeholderTextColor="#98A5AC" style={styles.input} autoCapitalize="none" keyboardType="email-address" textAlign="left" />
             <Text style={styles.label}>كلمة المرور</Text>
-            <TextInput value={password} onChangeText={setPassword} placeholder="6 أحرف على الأقل" placeholderTextColor="#89949B" style={styles.input} secureTextEntry textAlign="right" />
+            <TextInput value={password} onChangeText={setPassword} placeholder="6 أحرف على الأقل" placeholderTextColor="#98A5AC" style={styles.input} secureTextEntry textAlign="right" />
             <Pressable disabled={authBusy || !isSupabaseConfigured} onPress={handleAuth} style={[styles.button, (authBusy || !isSupabaseConfigured) && styles.disabled]}>
-              <Text style={styles.buttonText}>{authBusy ? 'جاري التنفيذ...' : isSignUp ? 'إنشاء الحساب' : 'دخول'}</Text>
+              <Text style={styles.buttonText}>{authBusy ? 'جاري التنفيذ...' : isSignUp ? 'إنشاء حساب' : 'دخول إلى حسابي'}</Text>
             </Pressable>
             <Pressable onPress={() => setIsSignUp(!isSignUp)} style={styles.switchButton}>
-              <Text style={styles.switchText}>{isSignUp ? 'عندي حساب بالفعل — تسجيل الدخول' : 'مستخدم جديد؟ إنشاء حساب'}</Text>
+              <Text style={styles.switchText}>{isSignUp ? 'عندي حساب بالفعل — تسجيل الدخول' : 'لسه جديد؟ أنشئ حسابك'}</Text>
             </Pressable>
-            {!isSupabaseConfigured && <Text style={styles.note}>التسجيل سيعمل بعد إضافة رابط Supabase والمفتاح العام (anon/publishable) في إعدادات البناء.</Text>}
+            {!isSupabaseConfigured && <Text style={styles.note}>التسجيل سيعمل بعد إعداد اتصال قاعدة البيانات في نسخة التطبيق.</Text>}
           </View>
         ) : (
           <>
             <View style={styles.accountRow}>
-              <Text style={styles.accountText}>تم تسجيل الدخول: {session.user.email}</Text>
+              <View style={styles.avatar}><Text style={styles.avatarText}>👋</Text></View>
+              <View style={styles.accountInfo}><Text style={styles.welcome}>أهلاً بيك</Text><Text style={styles.accountText} numberOfLines={1}>{session.user.email}</Text></View>
               <Pressable onPress={handleSignOut}><Text style={styles.signOut}>خروج</Text></Pressable>
             </View>
             <View style={styles.card}>
-              <Text style={styles.title}>اطلب مندوب</Text>
-              <Text style={styles.label}>عنوان الاستلام</Text>
-              <TextInput value={pickup} onChangeText={setPickup} placeholder="مثال: سموحة، شارع ..." placeholderTextColor="#89949B" style={styles.input} textAlign="right" />
-              <Text style={styles.label}>عنوان التسليم</Text>
-              <TextInput value={dropoff} onChangeText={setDropoff} placeholder="مثال: محطة الرمل، شارع ..." placeholderTextColor="#89949B" style={styles.input} textAlign="right" />
-              <Text style={styles.label}>وصف الحاجة (اختياري)</Text>
-              <TextInput value={details} onChangeText={setDetails} placeholder="اكتب وصفاً مختصراً" placeholderTextColor="#89949B" style={[styles.input, styles.multiline]} multiline textAlign="right" />
-              <View style={styles.priceRow}><Text style={styles.price}>20 جنيه</Text><Text style={styles.muted}>الحد الأدنى المبدئي للسعر</Text></View>
-              <Pressable onPress={submit} style={styles.button}><Text style={styles.buttonText}>اطلب التوصيل</Text></Pressable>
-              <Text style={styles.note}>إنشاء الطلب الفعلي لم يُفعّل بعد لحين استكمال حماية قاعدة البيانات والتسعير.</Text>
+              <Text style={styles.eyebrow}>طلب توصيل جديد</Text>
+              <Text style={styles.title}>هنوصل إيه وفين؟</Text>
+              <View style={styles.addressBlock}>
+                <View style={styles.pinColumn}><View style={styles.greenDot}/><View style={styles.pinLine}/><View style={styles.orangeDot}/></View>
+                <View style={styles.addressFields}>
+                  <Text style={styles.label}>عنوان الاستلام</Text>
+                  <TextInput value={pickup} onChangeText={setPickup} placeholder="اكتب مكان استلام الطلب" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
+                  <Text style={styles.label}>عنوان التسليم</Text>
+                  <TextInput value={dropoff} onChangeText={setDropoff} placeholder="اكتب المكان اللي هنوصل له" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
+                </View>
+              </View>
+              <Text style={styles.label}>تفاصيل إضافية (اختياري)</Text>
+              <TextInput value={details} onChangeText={setDetails} placeholder="قولنا أي معلومة تساعد الكابتن" placeholderTextColor="#98A5AC" style={[styles.input, styles.multiline]} multiline textAlign="right" />
+              <View style={styles.priceCard}><View><Text style={styles.priceCaption}>سعر التوصيل المبدئي</Text><Text style={styles.price}>20 جنيه</Text></View><Text style={styles.priceIcon}>💰</Text></View>
+              <Pressable onPress={submit} style={styles.button}><Text style={styles.buttonText}>اطلب التوصيل ←</Text></Pressable>
+              <Text style={styles.note}>السعر المعروض حد أدنى مبدئي، والطلب الفعلي لم يُفعّل بعد.</Text>
             </View>
           </>
         )}
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>FORIRA • الإسكندرية</Text>
-          <Text style={styles.status}>{isSupabaseConfigured ? 'إعدادات Supabase موجودة' : 'قاعدة البيانات غير مربوطة ببيئة التطبيق بعد'}</Text>
-          <Text style={styles.status}>نسخة تطوير — ليست جاهزة للنشر التجاري.</Text>
+
+        <View style={styles.features}>
+          <View style={styles.feature}><Text style={styles.featureIcon}>⚡</Text><Text style={styles.featureText}>سهل وسريع</Text></View>
+          <View style={styles.feature}><Text style={styles.featureIcon}>📍</Text><Text style={styles.featureText}>داخل إسكندرية</Text></View>
+          <View style={styles.feature}><Text style={styles.featureIcon}>🤝</Text><Text style={styles.featureText}>خدمة موثوقة</Text></View>
         </View>
+        <View style={styles.footer}><Text style={styles.footerBrand}>FORIRA • الإسكندرية</Text><Text style={styles.status}>نسخة تطوير — ليست جاهزة للنشر التجاري بعد.</Text></View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe:{flex:1,backgroundColor:'#F2F6F8'}, container:{flexGrow:1,padding:18,justifyContent:'center'},
-  header:{backgroundColor:BRAND,borderRadius:22,padding:24,alignItems:'center',marginBottom:18},
-  logo:{color:'#FFFFFF',fontSize:34,fontWeight:'900',letterSpacing:2}, tagline:{color:'#FFFFFF',fontSize:20,fontWeight:'700',marginTop:5}, city:{color:'#D7E5EB',fontSize:13,marginTop:8},
-  card:{backgroundColor:'#FFFFFF',borderRadius:20,padding:18,elevation:2}, title:{fontSize:22,fontWeight:'800',color:BRAND,textAlign:'right',marginBottom:16},
-  label:{fontSize:14,fontWeight:'700',color:'#314652',textAlign:'right',marginBottom:7,marginTop:10},
-  input:{borderWidth:1,borderColor:'#DCE5E9',borderRadius:12,padding:13,fontSize:15,color:'#18313D',backgroundColor:'#FBFDFE'}, multiline:{minHeight:78,textAlignVertical:'top'},
-  priceRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:18,marginBottom:14},price:{fontSize:20,fontWeight:'800',color:BRAND},muted:{fontSize:12,color:'#6D7D86'},
-  button:{backgroundColor:BRAND,borderRadius:13,padding:16,alignItems:'center',marginTop:18},disabled:{opacity:0.45},buttonText:{color:'#FFFFFF',fontSize:16,fontWeight:'800'},
-  switchButton:{padding:14,alignItems:'center'},switchText:{color:BRAND,fontWeight:'700'},note:{fontSize:11,color:'#77868E',textAlign:'center',marginTop:12,lineHeight:18},
-  accountRow:{backgroundColor:'#E5EEF2',padding:12,borderRadius:12,marginBottom:14,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},accountText:{color:BRAND,fontSize:12,flex:1},signOut:{color:'#A33A3A',fontWeight:'800',padding:5},
-  footer:{alignItems:'center',padding:20},footerText:{fontWeight:'700',color:BRAND},status:{fontSize:11,color:'#77868E',marginTop:5,textAlign:'center'}
+  safe:{flex:1,backgroundColor:'#F3F6F8'},
+  container:{flexGrow:1,padding:16,paddingBottom:26},
+  hero:{backgroundColor:NAVY,borderRadius:26,padding:20,marginBottom:18,overflow:'hidden'},
+  topLine:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+  brand:{color:'#FFFFFF',fontSize:29,fontWeight:'900',letterSpacing:2},
+  tagline:{color:'#FFD4B8',fontSize:14,fontWeight:'700',marginTop:2},
+  logoMark:{width:54,height:54,borderRadius:18,backgroundColor:ORANGE,alignItems:'center',justifyContent:'center'},
+  logoEmoji:{fontSize:29},
+  heroBottom:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:18},
+  heroCopy:{flex:1,paddingRight:8},
+  heroTitle:{color:'#FFFFFF',fontSize:25,fontWeight:'900',textAlign:'right'},
+  heroSub:{color:'#D5E2E8',fontSize:12,lineHeight:20,textAlign:'right',marginTop:5},
+  scooter:{fontSize:68,marginLeft:6},
+  routePill:{alignSelf:'flex-end',backgroundColor:'#21475D',paddingHorizontal:13,paddingVertical:8,borderRadius:20,marginTop:10},
+  routeText:{color:'#FFFFFF',fontSize:12,fontWeight:'700'},
+  card:{backgroundColor:'#FFFFFF',borderRadius:23,padding:19,elevation:3,shadowColor:'#19384A',shadowOpacity:0.07,shadowRadius:12,shadowOffset:{width:0,height:5}},
+  eyebrow:{color:ORANGE,fontSize:12,fontWeight:'900',textAlign:'right',marginBottom:5},
+  title:{fontSize:22,fontWeight:'900',color:NAVY,textAlign:'right',marginBottom:13},
+  label:{fontSize:13,fontWeight:'800',color:'#354D5B',textAlign:'right',marginBottom:7,marginTop:12},
+  input:{borderWidth:1,borderColor:'#E0E8EC',borderRadius:14,padding:13,fontSize:14,color:'#18313D',backgroundColor:'#FAFCFD'},
+  multiline:{minHeight:76,textAlignVertical:'top'},
+  button:{backgroundColor:ORANGE,borderRadius:15,padding:16,alignItems:'center',marginTop:18,elevation:2},
+  disabled:{opacity:0.45},
+  buttonText:{color:'#FFFFFF',fontSize:16,fontWeight:'900'},
+  switchButton:{padding:14,alignItems:'center'},
+  switchText:{color:NAVY,fontWeight:'800',fontSize:13},
+  note:{fontSize:11,color:'#7A8991',textAlign:'center',marginTop:12,lineHeight:18},
+  accountRow:{backgroundColor:'#FFFFFF',padding:12,borderRadius:17,marginBottom:14,flexDirection:'row',alignItems:'center'},
+  avatar:{width:42,height:42,borderRadius:14,backgroundColor:'#FFF0E6',alignItems:'center',justifyContent:'center'},
+  avatarText:{fontSize:21},
+  accountInfo:{flex:1,marginHorizontal:10},
+  welcome:{fontSize:14,fontWeight:'900',color:NAVY,textAlign:'right'},
+  accountText:{color:'#71818A',fontSize:11,textAlign:'right',marginTop:3},
+  signOut:{color:'#B34A36',fontWeight:'900',padding:8},
+  addressBlock:{flexDirection:'row',alignItems:'stretch'},
+  pinColumn:{width:22,alignItems:'center',paddingTop:19},
+  greenDot:{width:11,height:11,borderRadius:6,backgroundColor:'#26A269'},
+  pinLine:{width:2,height:63,backgroundColor:'#D6E0E5'},
+  orangeDot:{width:11,height:11,borderRadius:6,backgroundColor:ORANGE},
+  addressFields:{flex:1},
+  priceCard:{backgroundColor:'#FFF5ED',borderRadius:16,padding:14,marginTop:18,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
+  priceCaption:{fontSize:11,color:'#91664C',fontWeight:'700'},
+  price:{fontSize:22,fontWeight:'900',color:NAVY,marginTop:3},
+  priceIcon:{fontSize:27},
+  features:{flexDirection:'row',justifyContent:'space-between',marginTop:17},
+  feature:{flex:1,backgroundColor:'#FFFFFF',borderRadius:15,paddingVertical:13,alignItems:'center',marginHorizontal:4},
+  featureIcon:{fontSize:21},
+  featureText:{fontSize:10,color:NAVY,fontWeight:'800',marginTop:5},
+  footer:{alignItems:'center',padding:18},
+  footerBrand:{fontWeight:'900',color:NAVY},
+  status:{fontSize:10,color:'#89969D',marginTop:5,textAlign:'center'}
 });
