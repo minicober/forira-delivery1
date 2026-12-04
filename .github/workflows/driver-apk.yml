@@ -1,0 +1,37 @@
+name: FORIRA Captain Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "driver-app/**"
+      - ".github/workflows/driver-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  captain-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: driver-app
+    steps:
+      - name: Check out FORIRA
+        uses: actions/checkout@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Authenticate with Expo
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Verify Expo project
+        run: eas project:info
+      - name: Build Captain Android APK
+        run: eas build --platform android --profile preview --non-interactive --no-wait
