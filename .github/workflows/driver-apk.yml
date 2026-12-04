@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   captain-apk:
@@ -20,18 +20,55 @@ jobs:
     steps:
       - name: Check out FORIRA
         uses: actions/checkout@v5
+
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
           node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Verify Supabase build settings
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$EXPO_PUBLIC_SUPABASE_URL" ] || [ -z "$EXPO_PUBLIC_SUPABASE_ANON_KEY" ]; then
+            echo "::error::Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY in GitHub Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
       - name: Install dependencies
         run: npm install
-      - name: Authenticate with Expo
-        uses: expo/expo-github-action@v8
+
+      - name: Generate Android project
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+        run: npx expo prebuild --platform android --non-interactive
+
+      - name: Build captain APK
+        working-directory: driver-app/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload captain APK artifact
+        uses: actions/upload-artifact@v4
         with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
-      - name: Verify Expo project
-        run: eas project:info
-      - name: Build Captain Android APK
-        run: eas build --platform android --profile preview --non-interactive --no-wait
+          name: FORIRA-captain-APK
+          path: driver-app/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish captain APK release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: forira-captain-${{ github.run_number }}-${{ github.run_attempt }}
+          name: FORIRA - Captain App ${{ github.run_number }}
+          files: driver-app/android/app/build/outputs/apk/debug/app-debug.apk
+          fail_on_unmatched_files: true
+          generate_release_notes: false
+          make_latest: false
