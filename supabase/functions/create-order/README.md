@@ -6,15 +6,15 @@ This function is a source-controlled implementation draft. It is **not deployed*
 - Requires a valid signed-in Supabase user JWT.
 - Allows active customer profiles only.
 - Reads pricing from `pricing_settings` on the server.
-- Obtains driving distance from a configured OSRM-compatible routing endpoint.
+- Obtains driving distance from Geoapify Routing API.
 - Calculates the cash fee on the server and inserts a pending order using the caller's JWT, so existing RLS remains in force.
 - Does not use or expose the service-role key.
 
 ## Required function configuration
 Supabase normally provides `SUPABASE_URL` and `SUPABASE_ANON_KEY` to Edge Functions. Configure:
-- `ROUTING_API_BASE_URL`: base URL of an OSRM-compatible routing service, without a trailing slash.
+- `GEOAPIFY_API_KEY`: API key created in Geoapify. Store it only in Supabase Edge Function secrets; never commit it or put it in either mobile app.
 
-Do not point production traffic at the public OSRM demo server. Use a contracted/managed routing provider or a self-hosted service with appropriate capacity and terms.
+Geoapify's Free plan currently advertises 3,000 credits per day and allows commercial production use within its quota and rate limits. A simple two-point route normally costs 1 credit. The Free plan requires attribution: show “Powered by Geoapify” near the distance or map information. Monitor usage; requests may be rejected after the daily quota is reached. Confirm current plan terms before launch.
 
 ## Temporary free routing test (development only)
 For a small, manual development test only, an OSRM demo endpoint may be configured as `ROUTING_API_BASE_URL`, for example:
