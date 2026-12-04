@@ -130,6 +130,20 @@ export default function App() {
     finally { setBusy(false); }
   }
 
+  async function setAvailability(next: boolean) {
+    if (!supabase) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase.rpc('forira_set_driver_availability', { p_available: next });
+      if (error) throw error;
+      const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type').eq('user_id', session!.user.id).maybeSingle();
+      setProfile(data);
+      await loadAssignedOrders();
+      Alert.alert('تم تحديث الحالة', next ? 'أنت الآن متاح لاستقبال الطلبات.' : 'تم إيقاف استقبال الطلبات.');
+    } catch (e) { Alert.alert('تعذر تغيير الحالة', e instanceof Error ? e.message : 'حاول مرة أخرى'); }
+    finally { setBusy(false); }
+  }
+
   async function logout() {
     if (!supabase) return;
     const { error } = await supabase.auth.signOut();
@@ -170,6 +184,11 @@ export default function App() {
         <View style={s.cityPill}><Text style={s.cityText}>📍 الإسكندرية</Text></View>
       </View>
       <View style={s.statusBox}><Text style={s.statusTitle}>حالة الحساب</Text><Text style={s.status}>{profile.verification_status==='approved'?'تم اعتماد الحساب ✓':profile.verification_status==='rejected'?'الحساب يحتاج مراجعة الإدارة':'طلبك تحت المراجعة'}</Text><Text style={s.statusHint}>{profile.verification_status==='approved'?'حسابك معتمد. يمكنك استقبال طلب متاح ثم تحديث حالته حتى التسليم.':profile.verification_status==='rejected'?'تواصل مع الإدارة لمعرفة المطلوب.':'هنبلغك بعد مراجعة بياناتك من الإدارة.'}</Text></View>
+      {profile.verification_status === 'approved' && <View style={s.nextCard}>
+        <Text style={s.nextTitle}>حالة استقبال الطلبات</Text>
+        <Text style={s.nextText}>{profile.is_available ? 'أنت متاح حاليًا لاستقبال طلب واحد.' : 'أنت غير متاح لاستقبال طلبات جديدة.'}</Text>
+        <Pressable disabled={busy} onPress={()=>setAvailability(!profile.is_available)} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{profile.is_available?'إيقاف استقبال الطلبات':'أنا متاح — استقبال الطلبات'}</Text></Pressable>
+      </View>}
       <View style={s.statsRow}><View style={s.statCard}><Text style={s.statIcon}>🛵</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>طلبات اليوم</Text></View><View style={s.statCard}><Text style={s.statIcon}>⭐</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>التقييم</Text></View><View style={s.statCard}><Text style={s.statIcon}>💰</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>المحفظة</Text></View></View>
       <View style={s.nextCard}>
         <View style={s.ordersHeader}><Text style={s.nextTitle}>طلبات متاحة للاستلام</Text><Pressable onPress={loadAssignedOrders} disabled={ordersLoading} style={s.refreshButton}><Text style={s.refreshText}>{ordersLoading?'جاري التحديث…':'تحديث ↻'}</Text></Pressable></View>
