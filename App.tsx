@@ -279,19 +279,12 @@ export default function App() {
     <SafeAreaView style={styles.safe}>
       <StatusBar style="light" />
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <View style={styles.hero}>
-          <View style={styles.topLine}>
-            <View><Text style={styles.brand}>FORIRA</Text><Text style={styles.tagline}>اطلب وإحنا نوصل</Text></View>
-            <View style={styles.logoMark}><Text style={styles.logoEmoji}>📦</Text></View>
+        <View style={styles.appHeader}>
+          <View style={styles.headerBrandBlock}>
+            <Text style={styles.headerBrand}>FORIRA</Text>
+            <Text style={styles.headerSubtitle}>توصيل أذكى.. أسرع.. أقرب</Text>
           </View>
-          <View style={styles.heroBottom}>
-            <View style={styles.heroCopy}>
-              <Text style={styles.heroTitle}>مشوارك علينا!</Text>
-              <Text style={styles.heroSub}>ابعت طلبك من مكانك… ومندوب فوريرا يوصّله</Text>
-            </View>
-            <Text style={styles.scooter}>🛵</Text>
-          </View>
-          <View style={styles.routePill}><Text style={styles.routeText}>📍 توصيل داخل الإسكندرية</Text></View>
+          <View style={styles.headerCity}><Text style={styles.headerCityText}>الإسكندرية</Text><Text style={styles.headerCityPin}>●</Text></View>
         </View>
 
         {!session ? (
@@ -365,11 +358,11 @@ export default function App() {
                 <Text style={styles.eyebrow}>طلب جديد من FORIRA</Text>
               <Text style={styles.title}>اختار نوع الخدمة</Text>
               <View style={styles.mapActions}>
-                <Pressable onPress={()=>setOrderType('package')} style={[styles.mapChoice,orderType==='package'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,orderType==='package'&&styles.mapChoiceTextActive]}>📦 توصيل طلبات</Text></Pressable>
-                <Pressable onPress={()=>setOrderType('passenger')} style={[styles.mapChoice,orderType==='passenger'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,orderType==='passenger'&&styles.mapChoiceTextActive]}>🛵 توصيل أشخاص</Text></Pressable>
+                <Pressable onPress={()=>setOrderType('package')} style={[styles.mapChoice,orderType==='package'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,orderType==='package'&&styles.mapChoiceTextActive]}>توصيل طلبات</Text></Pressable>
+                <Pressable onPress={()=>setOrderType('passenger')} style={[styles.mapChoice,orderType==='passenger'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,orderType==='passenger'&&styles.mapChoiceTextActive]}>مشوار أفراد</Text></Pressable>
               </View>
               <Text style={styles.mapIntro}>{orderType==='passenger'?'مشوار لشخص واحد مع الكابتن على الموتوسيكل.':'هنوصل طلبك من مكان الاستلام إلى عنوان التسليم.'}</Text>
-              <Text style={styles.mapIntro}>الخريطة أكبر وأوضح — اختار نوع النقطة ثم اضغط على مكانها</Text>
+              <Text style={styles.mapIntro}>حدد نقطة الاستلام والوصول على الخريطة</Text>
               <View style={styles.mapActions}>
                 <Pressable onPress={()=>setMapTarget('pickup')} style={[styles.mapChoice,mapTarget==='pickup'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='pickup'&&styles.mapChoiceTextActive]}>📍 الاستلام {pickupPoint?'✓':''}</Text></Pressable>
                 <Pressable onPress={()=>setMapTarget('dropoff')} style={[styles.mapChoice,mapTarget==='dropoff'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='dropoff'&&styles.mapChoiceTextActive]}>🏁 التسليم {dropoffPoint?'✓':''}</Text></Pressable>
@@ -390,14 +383,14 @@ export default function App() {
               </Modal>
               <Pressable onPress={useCurrentLocation} disabled={locationBusy} style={styles.locationButton}><Text style={styles.locationButtonText}>{locationBusy?'جاري تحديد موقعك...':'◎ تحديد موقعي الحالي تلقائيًا للاستلام'}</Text></Pressable>
               <View style={styles.pickupAuto}>
-                <Text style={styles.pickupAutoTitle}>📍 مكان الاستلام من موقعك الحالي</Text>
+                <Text style={styles.pickupAutoTitle}>مكان الاستلام</Text>
                 <Text style={styles.pickupAutoText}>{pickup || 'اضغط تحديد موقعي الحالي وسيتم تحديد الاستلام تلقائيًا'}</Text>
               </View>
               <Text style={styles.label}>وصف مكان التسليم (اكتب العنوان أو اختار نقطة على الخريطة)</Text>
               <TextInput value={dropoff} onChangeText={setDropoff} placeholder="اسم المنطقة والشارع أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
               {orderType==='package' && <><Text style={styles.label}>تفاصيل الطلب (اختياري)</Text>
               <TextInput value={details} onChangeText={setDetails} placeholder="قولنا محتويات الطلب أو أي معلومة للكابتن" placeholderTextColor="#98A5AC" style={[styles.input, styles.multiline]} multiline textAlign="right" /></>}
-              <View style={styles.priceCard}><View><Text style={styles.priceCaption}>سعر {orderType==='passenger'?'الرحلة':'التوصيل'}</Text><Text style={styles.price}>{orderType==='passenger'?'10 جنيه فتح الرحلة + 5 جنيه لكل كم':'10 جنيه فتح الطلب + 3 جنيه لكل كم'}</Text></View><Text style={styles.priceIcon}>💰</Text></View>
+              <View style={styles.priceCard}><View><Text style={styles.priceCaption}>سعر {orderType==='passenger'?'الرحلة':'التوصيل'}</Text><Text style={styles.price}>{orderType==='passenger'?'10 جنيه بداية الرحلة + 5 جنيه لكل كم':'10 جنيه بداية التوصيل + 3 جنيه لكل كم'}</Text></View><Text style={styles.priceIcon}>💰</Text></View>
               <Pressable disabled={orderBusy} onPress={submit} style={[styles.button, orderBusy && styles.disabled]}><Text style={styles.buttonText}>{orderBusy ? 'جاري تحديد المسافة وإرسال الطلب...' : orderType === 'passenger' ? 'اطلب مشوارك ←' : 'اطلب التوصيل ←'}</Text></Pressable>
               <Text style={styles.note}>حدد مكان الركوب والوصول واكتب العنوانين بالتفصيل. السعر يُحسب حسب نوع الخدمة، والدفع نقدًا.</Text>
               </View>
@@ -432,14 +425,14 @@ const styles = StyleSheet.create({
   scooter:{fontSize:68,marginLeft:6},
   routePill:{alignSelf:'flex-end',backgroundColor:'#21475D',paddingHorizontal:13,paddingVertical:8,borderRadius:20,marginTop:10},
   routeText:{color:'#FFFFFF',fontSize:12,fontWeight:'700'},
-  card:{backgroundColor:'#FFFFFF',borderRadius:23,padding:19,elevation:3,shadowColor:'#19384A',shadowOpacity:0.07,shadowRadius:12,shadowOffset:{width:0,height:5}},
+  card:{backgroundColor:'#FFFFFF',borderRadius:24,padding:17,borderWidth:1,borderColor:'#E9EEF2',elevation:2,shadowColor:'#19384A',shadowOpacity:0.045,shadowRadius:10,shadowOffset:{width:0,height:3}},
   eyebrow:{color:ORANGE,fontSize:12,fontWeight:'900',textAlign:'right',marginBottom:5},
-  title:{fontSize:22,fontWeight:'900',color:NAVY,textAlign:'right',marginBottom:13},
+  title:{fontSize:22,fontWeight:'900',color:NAVY,textAlign:'right',marginBottom:14},
   label:{fontSize:13,fontWeight:'800',color:'#354D5B',textAlign:'right',marginBottom:7,marginTop:12},
-  input:{borderWidth:1,borderColor:'#E0E8EC',borderRadius:14,padding:13,fontSize:14,color:'#18313D',backgroundColor:'#FAFCFD'},
+  input:{borderWidth:1,borderColor:'#E1E8EC',borderRadius:15,padding:14,fontSize:14,color:'#18313D',backgroundColor:'#FAFCFD'},
   multiline:{minHeight:76,textAlignVertical:'top'},
-  mapIntro:{fontSize:14,fontWeight:'900',color:NAVY,textAlign:'right',marginBottom:10},mapActions:{flexDirection:'row',gap:9,marginBottom:10},mapChoice:{flex:1,padding:12,borderRadius:12,backgroundColor:'#EEF3F6',alignItems:'center'},mapChoiceActive:{backgroundColor:NAVY},mapChoiceText:{fontSize:13,fontWeight:'800',color:NAVY},mapChoiceTextActive:{color:'#FFFFFF'},mapFrame:{height:340,borderRadius:18,overflow:'hidden',borderWidth:1,borderColor:'#C9D8E0'},expandMapButton:{backgroundColor:NAVY,borderRadius:13,padding:13,alignItems:'center',marginTop:9},expandMapText:{color:'#fff',fontWeight:'900',fontSize:14},fullMapScreen:{flex:1,backgroundColor:'#F3F6F8'},fullMapHeader:{height:58,backgroundColor:NAVY,flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:14},fullMapTitle:{color:'#fff',fontSize:16,fontWeight:'900'},closeMapButton:{backgroundColor:ORANGE,paddingHorizontal:13,paddingVertical:9,borderRadius:10},closeMapText:{color:'#fff',fontWeight:'900'},fullMapActions:{flexDirection:'row',gap:9,padding:10,backgroundColor:'#fff'},fullMapWeb:{flex:1},fullMapLocation:{margin:10,padding:13,backgroundColor:'#EAF5EF',borderRadius:12,alignItems:'center'},fullMapHint:{textAlign:'center',fontSize:11,color:'#647782',paddingBottom:8},pickupAuto:{backgroundColor:'#EAF5EF',borderRadius:12,padding:12,marginTop:10},pickupAutoTitle:{fontSize:13,fontWeight:'900',color:'#167348',textAlign:'right'},pickupAutoText:{fontSize:12,color:'#355B48',textAlign:'right',marginTop:5},locationButton:{alignSelf:'stretch',padding:12,backgroundColor:'#EAF5EF',borderRadius:12,marginTop:9,alignItems:'center'},locationButtonText:{color:'#167348',fontWeight:'900',fontSize:13},
-  button:{backgroundColor:ORANGE,borderRadius:15,padding:16,alignItems:'center',marginTop:18,elevation:2},
+  mapIntro:{fontSize:14,fontWeight:'900',color:NAVY,textAlign:'right',marginBottom:10},mapActions:{flexDirection:'row',gap:9,marginBottom:10},mapChoice:{flex:1,padding:14,borderRadius:14,backgroundColor:'#F1F4F6',alignItems:'center',borderWidth:1,borderColor:'#E4EAEE'},mapChoiceActive:{backgroundColor:NAVY,borderColor:NAVY},mapChoiceText:{fontSize:13,fontWeight:'800',color:NAVY},mapChoiceTextActive:{color:'#FFFFFF'},mapFrame:{height:300,borderRadius:20,overflow:'hidden',borderWidth:1,borderColor:'#DCE5EA'},expandMapButton:{backgroundColor:'#EDF3F6',borderRadius:13,padding:13,alignItems:'center',marginTop:9,borderWidth:1,borderColor:'#DCE6EB'},expandMapText:{color:NAVY,fontWeight:'900',fontSize:14},fullMapScreen:{flex:1,backgroundColor:'#F3F6F8'},fullMapHeader:{height:58,backgroundColor:NAVY,flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:14},fullMapTitle:{color:'#fff',fontSize:16,fontWeight:'900'},closeMapButton:{backgroundColor:ORANGE,paddingHorizontal:13,paddingVertical:9,borderRadius:10},closeMapText:{color:'#fff',fontWeight:'900'},fullMapActions:{flexDirection:'row',gap:9,padding:10,backgroundColor:'#fff'},fullMapWeb:{flex:1},fullMapLocation:{margin:10,padding:13,backgroundColor:'#EAF5EF',borderRadius:12,alignItems:'center'},fullMapHint:{textAlign:'center',fontSize:11,color:'#647782',paddingBottom:8},pickupAuto:{backgroundColor:'#F0F8F3',borderRadius:14,padding:14,marginTop:10,borderWidth:1,borderColor:'#DCEFE3'},pickupAutoTitle:{fontSize:13,fontWeight:'900',color:'#167348',textAlign:'right'},pickupAutoText:{fontSize:12,color:'#355B48',textAlign:'right',marginTop:5},locationButton:{alignSelf:'stretch',padding:12,backgroundColor:'#EAF5EF',borderRadius:12,marginTop:9,alignItems:'center'},locationButtonText:{color:'#167348',fontWeight:'900',fontSize:13},
+  button:{backgroundColor:ORANGE,borderRadius:16,padding:17,alignItems:'center',marginTop:18,elevation:2,shadowColor:ORANGE,shadowOpacity:0.18,shadowRadius:8,shadowOffset:{width:0,height:4}},
   cancelOrderButton:{backgroundColor:'#FFF0F0',borderWidth:1,borderColor:'#E7A4A4',borderRadius:13,padding:13,alignItems:'center',marginTop:12},cancelOrderText:{color:'#B42318',fontSize:14,fontWeight:'900'},
   disabled:{opacity:0.45},
   buttonText:{color:'#FFFFFF',fontSize:16,fontWeight:'900'},
