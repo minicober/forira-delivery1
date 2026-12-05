@@ -2,14 +2,14 @@
   "expo": {
     "name": "FORIRA",
     "slug": "forira-delivery",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "icon": "./assets/icon.png",
     "android": {
       "package": "com.forira.delivery",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#102E43"
@@ -17,6 +17,14 @@
     },
     "extra": {
       "eas": {}
-    }
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "اسمح لتطبيق FORIRA باستخدام موقعك لتحديد مكان الاستلام."
+        }
+      ]
+    ]
   }
 }
