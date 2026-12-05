@@ -342,7 +342,7 @@ export default function App() {
               {orderType==='package' && <><Text style={styles.label}>تفاصيل الطلب (اختياري)</Text>
               <TextInput value={details} onChangeText={setDetails} placeholder="قولنا محتويات الطلب أو أي معلومة للكابتن" placeholderTextColor="#98A5AC" style={[styles.input, styles.multiline]} multiline textAlign="right" /></>}
               <View style={styles.priceCard}><View><Text style={styles.priceCaption}>سعر {orderType==='passenger'?'الرحلة':'التوصيل'}</Text><Text style={styles.price}>{orderType==='passenger'?'10 جنيه فتح الرحلة + 5 جنيه لكل كم':'10 جنيه فتح الطلب + 3 جنيه لكل كم'}</Text></View><Text style={styles.priceIcon}>💰</Text></View>
-              <Pressable disabled={orderBusy} onPress={submit} style={[styles.button, orderBusy && styles.disabled]}><Text style={styles.buttonText}>{orderBusy ? 'جاري تحديد المسافة وإرسال الطلب...' : '{orderType==='passenger'?'اطلب مشوارك ←':'اطلب التوصيل ←'}'}</Text></Pressable>
+              <Pressable disabled={orderBusy} onPress={submit} style={[styles.button, orderBusy && styles.disabled]}><Text style={styles.buttonText}>{orderBusy ? 'جاري تحديد المسافة وإرسال الطلب...' : orderType === 'passenger' ? 'اطلب مشوارك ←' : 'اطلب التوصيل ←'}</Text></Pressable>
               <Text style={styles.note}>حدد مكان الركوب والوصول واكتب العنوانين بالتفصيل. السعر يُحسب حسب نوع الخدمة، والدفع نقدًا.</Text>
               </View>
             )}
