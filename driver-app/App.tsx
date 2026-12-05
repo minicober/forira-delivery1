@@ -132,13 +132,13 @@ export default function App() {
     finally { setBusy(false); }
   }
 
-  async function advanceOrder(orderId: string, nextStatus: 'picked_up' | 'delivered') {
+  async function advanceOrder(orderId: string, nextStatus: 'arrived_pickup' | 'picked_up' | 'arrived_dropoff' | 'delivered') {
     if (!supabase) return;
     setBusy(true);
     try {
       const { error } = await supabase.rpc('forira_update_order_status', { p_order_id: orderId, p_new_status: nextStatus });
       if (error) throw error;
-      Alert.alert('تم تحديث الطلب', nextStatus === 'picked_up' ? 'تم تسجيل استلام الشحنة.' : 'تم تسليم الطلب بنجاح.');
+      Alert.alert('تم تحديث الطلب', nextStatus === 'arrived_pickup' ? 'تم تسجيل وصولك إلى نقطة الاستلام.' : nextStatus === 'picked_up' ? 'تم تأكيد استلام الطلب أو ركوب العميل.' : nextStatus === 'arrived_dropoff' ? 'تم تسجيل وصولك إلى نقطة التسليم.' : 'تم إتمام الرحلة بنجاح.');
       await loadAssignedOrders();
       const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type').eq('user_id', session!.user.id).maybeSingle();
       setProfile(data);
