@@ -8,7 +8,7 @@ import type { Session } from '@supabase/supabase-js';
 
 const NAVY = '#102E43';
 const ORANGE = '#FF7417';
-const MAP_HTML = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;margin:0;background:#eaf1f4}.hint{position:absolute;z-index:1000;top:10px;left:10px;right:10px;background:#102e43;color:white;padding:10px;border-radius:12px;text-align:center;font-size:13px}</style></head><body><div id="map"></div><div class="hint">اضغط على الخريطة لتحديد النقطة المختارة</div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>const map=L.map('map').setView([31.2001,29.9187],12);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);let pickup=null,dropoff=null;function pin(p,color,label){return L.circleMarker([p.lat,p.lng],{radius:9,color:'#fff',weight:3,fillColor:color,fillOpacity:1}).bindTooltip(label)}map.on('click',e=>window.ReactNativeWebView.postMessage(JSON.stringify({type:'mapTap',lat:+e.latlng.lat.toFixed(6),lng:+e.latlng.lng.toFixed(6)})));window.setPins=(a,b)=>{if(pickup)map.removeLayer(pickup);if(dropoff)map.removeLayer(dropoff);pickup=a?pin(a,'#16a36a','استلام').addTo(map):null;dropoff=b?pin(b,'#ff7417','تسليم').addTo(map):null;if(a&&b)map.fitBounds(L.featureGroup([pickup,dropoff]).getBounds().pad(.25));else if(a||b)map.setView([(a||b).lat,(a||b).lng],15)};window.centerOn=(lat,lng)=>map.setView([lat,lng],16);</script></body></html>`;
+const MAP_HTML = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;background:#eaf1f4}.leaflet-container{font:15px sans-serif}.leaflet-control-zoom a{width:42px!important;height:42px!important;line-height:42px!important;font-size:24px!important}.hint{position:absolute;z-index:1000;top:10px;left:10px;right:10px;background:rgba(16,46,67,.94);color:white;padding:12px;border-radius:12px;text-align:center;font-size:14px;font-weight:700;pointer-events:none}</style></head><body><div id="map"></div><div class="hint">اختار الاستلام أو التسليم ثم اضغط على المكان على الخريطة</div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>const map=L.map('map',{zoomControl:true}).setView([31.2001,29.9187],13);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,detectRetina:true,attribution:'© OpenStreetMap'}).addTo(map);let pickup=null,dropoff=null;function pin(p,color,label){return L.circleMarker([p.lat,p.lng],{radius:12,color:'#fff',weight:4,fillColor:color,fillOpacity:1}).bindTooltip(label,{permanent:true,direction:'top',offset:[0,-10]})}map.on('click',e=>window.ReactNativeWebView.postMessage(JSON.stringify({type:'mapTap',lat:+e.latlng.lat.toFixed(6),lng:+e.latlng.lng.toFixed(6)})));window.setPins=(a,b)=>{if(pickup)map.removeLayer(pickup);if(dropoff)map.removeLayer(dropoff);pickup=a?pin(a,'#16a36a','الاستلام').addTo(map):null;dropoff=b?pin(b,'#ff7417','التسليم').addTo(map):null;if(a&&b)map.fitBounds(L.featureGroup([pickup,dropoff]).getBounds().pad(.35));else if(a||b)map.setView([(a||b).lat,(a||b).lng],16)};window.centerOn=(lat,lng)=>map.setView([lat,lng],17);</script></body></html>`;
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -168,7 +168,7 @@ export default function App() {
       Alert.alert('سجّل الدخول أولاً', 'لازم تكون مسجل دخولك عشان تبعت طلب.');
       return;
     }
-    if (!pickupPoint || !dropoffPoint) { Alert.alert('حدد النقطتين على الخريطة', 'اختار مكان الاستلام ومكان التسليم بالضغط على الخريطة أولاً.'); return; }
+    if (!pickupPoint) { Alert.alert('حدد مكان الاستلام', 'استخدم موقعك الحالي أو اختار نقطة الاستلام على الخريطة.'); return; }
     if (!pickup.trim() || !dropoff.trim()) {
       Alert.alert('بيانات ناقصة', 'اكتب عنوان الاستلام وعنوان التسليم بالتفصيل.');
       return;
@@ -189,7 +189,7 @@ export default function App() {
       const distance = Number(data.order.distance_km).toFixed(2);
       const fee = Number(data.order.delivery_fee).toFixed(0);
       Alert.alert('تم إرسال طلبك بنجاح', `المسافة: ${distance} كم\\nسعر التوصيل: ${fee} جنيه\\nالدفع عند الاستلام نقدًا.`);
-      setPickup(''); setDropoff(''); setPickupPoint(null); setDropoffPoint(null);
+      setPickup(''); setDropoff(''); setPickupPoint(null); setDropoffPoint(null); setMapTarget('pickup');
       mapRef.current?.injectJavaScript('window.setPins(null,null); true;');
       setDetails('');
     } catch (error) {
@@ -282,16 +282,16 @@ export default function App() {
               <View style={styles.card}>
                 <Text style={styles.eyebrow}>طلب توصيل جديد</Text>
               <Text style={styles.title}>هنوصل إيه وفين؟</Text>
-              <Text style={styles.mapIntro}>حدد مكان الاستلام والتسليم على الخريطة</Text>
+              <Text style={styles.mapIntro}>الخريطة أكبر وأوضح — اختار نوع النقطة ثم اضغط على مكانها</Text>
               <View style={styles.mapActions}>
                 <Pressable onPress={()=>setMapTarget('pickup')} style={[styles.mapChoice,mapTarget==='pickup'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='pickup'&&styles.mapChoiceTextActive]}>📍 الاستلام {pickupPoint?'✓':''}</Text></Pressable>
                 <Pressable onPress={()=>setMapTarget('dropoff')} style={[styles.mapChoice,mapTarget==='dropoff'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='dropoff'&&styles.mapChoiceTextActive]}>🏁 التسليم {dropoffPoint?'✓':''}</Text></Pressable>
               </View>
               <View style={styles.mapFrame}><WebView ref={mapRef} originWhitelist={['*']} source={{html:MAP_HTML}} onMessage={handleMapMessage} javaScriptEnabled domStorageEnabled /></View>
-              <Pressable onPress={useCurrentLocation} disabled={locationBusy} style={styles.locationButton}><Text style={styles.locationButtonText}>{locationBusy?'جاري تحديد موقعك...':'◎ استخدم موقعي الحالي كنقطة استلام'}</Text></Pressable>
+              <Pressable onPress={useCurrentLocation} disabled={locationBusy} style={styles.locationButton}><Text style={styles.locationButtonText}>{locationBusy?'جاري تحديد موقعك...':'◎ تحديد موقعي الحالي تلقائيًا للاستلام'}</Text></Pressable>
               <Text style={styles.label}>وصف مكان الاستلام</Text>
               <TextInput value={pickup} onChangeText={setPickup} placeholder="اسم المنطقة والشارع أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
-              <Text style={styles.label}>وصف مكان التسليم</Text>
+              <Text style={styles.label}>وصف مكان التسليم (اكتب العنوان أو اختار نقطة على الخريطة)</Text>
               <TextInput value={dropoff} onChangeText={setDropoff} placeholder="اسم المنطقة والشارع أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
               <Text style={styles.label}>تفاصيل إضافية (اختياري)</Text>
               <TextInput value={details} onChangeText={setDetails} placeholder="قولنا أي معلومة تساعد الكابتن" placeholderTextColor="#98A5AC" style={[styles.input, styles.multiline]} multiline textAlign="right" />
@@ -336,7 +336,7 @@ const styles = StyleSheet.create({
   label:{fontSize:13,fontWeight:'800',color:'#354D5B',textAlign:'right',marginBottom:7,marginTop:12},
   input:{borderWidth:1,borderColor:'#E0E8EC',borderRadius:14,padding:13,fontSize:14,color:'#18313D',backgroundColor:'#FAFCFD'},
   multiline:{minHeight:76,textAlignVertical:'top'},
-  mapIntro:{fontSize:14,fontWeight:'900',color:NAVY,textAlign:'right',marginBottom:10},mapActions:{flexDirection:'row',gap:9,marginBottom:10},mapChoice:{flex:1,padding:12,borderRadius:12,backgroundColor:'#EEF3F6',alignItems:'center'},mapChoiceActive:{backgroundColor:NAVY},mapChoiceText:{fontSize:13,fontWeight:'800',color:NAVY},mapChoiceTextActive:{color:'#FFFFFF'},mapFrame:{height:300,borderRadius:16,overflow:'hidden',borderWidth:1,borderColor:'#DCE6EB'},locationButton:{alignSelf:'stretch',padding:12,backgroundColor:'#EAF5EF',borderRadius:12,marginTop:9,alignItems:'center'},locationButtonText:{color:'#167348',fontWeight:'900',fontSize:13},
+  mapIntro:{fontSize:14,fontWeight:'900',color:NAVY,textAlign:'right',marginBottom:10},mapActions:{flexDirection:'row',gap:9,marginBottom:10},mapChoice:{flex:1,padding:12,borderRadius:12,backgroundColor:'#EEF3F6',alignItems:'center'},mapChoiceActive:{backgroundColor:NAVY},mapChoiceText:{fontSize:13,fontWeight:'800',color:NAVY},mapChoiceTextActive:{color:'#FFFFFF'},mapFrame:{height:440,borderRadius:18,overflow:'hidden',borderWidth:1,borderColor:'#C9D8E0'},locationButton:{alignSelf:'stretch',padding:12,backgroundColor:'#EAF5EF',borderRadius:12,marginTop:9,alignItems:'center'},locationButtonText:{color:'#167348',fontWeight:'900',fontSize:13},
   button:{backgroundColor:ORANGE,borderRadius:15,padding:16,alignItems:'center',marginTop:18,elevation:2},
   disabled:{opacity:0.45},
   buttonText:{color:'#FFFFFF',fontSize:16,fontWeight:'900'},
