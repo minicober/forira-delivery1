@@ -72,10 +72,12 @@ Deno.serve(async (req: Request) => {
     const pickupAddress = typeof body.pickup_address === "string" ? body.pickup_address.trim() : "";
     const dropoffAddress = typeof body.dropoff_address === "string" ? body.dropoff_address.trim() : "";
     const packageDescription = typeof body.package_description === "string" ? body.package_description.trim() : "";
+    const orderType = body.order_type === "passenger" ? "passenger" : "package";
     if (!pickupAddress || pickupAddress.length > 500 || !dropoffAddress || dropoffAddress.length > 500) {
       return json(400, { error: "اكتب عنوان الاستلام والتسليم بالتفصيل" });
     }
     if (packageDescription.length > 1000) return json(400, { error: "Package description is too long" });
+    if (orderType === "passenger" && packageDescription !== "توصيل شخص واحد") return json(400, { error: "Passenger rides are limited to one passenger" });
 
     // Prefer validated customer map pins; geocode text only when a pin is absent.
     const pickupLat = body.pickup_lat, pickupLng = body.pickup_lng;
@@ -125,13 +127,15 @@ Deno.serve(async (req: Request) => {
     }
 
     const distanceKm = Math.round((meters / 1000) * 100) / 100;
-    const calculated = Number(pricing.base_fee) + distanceKm * Number(pricing.price_per_km);
+    const pricePerKm = orderType === "passenger" ? 5 : Number(pricing.price_per_km);
+    const calculated = Number(pricing.base_fee) + distanceKm * pricePerKm;
     const deliveryFee = Math.max(Number(pricing.minimum_fee), Math.ceil(calculated));
 
     const { data: order, error: insertError } = await supabase
       .from("delivery_orders")
       .insert({
         customer_id: userId,
+        order_type: orderType,
         driver_id: null,
         pickup_address: pickupAddress,
         pickup_lat,
