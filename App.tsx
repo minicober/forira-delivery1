@@ -24,6 +24,8 @@ export default function App() {
   const [mapTarget, setMapTarget] = useState<'pickup'|'dropoff'>('pickup');
   const [locationBusy, setLocationBusy] = useState(false);
   const mapRef = React.useRef<WebView>(null);
+  const previewMapRef = React.useRef<WebView>(null);
+  const syncMapPins = () => `window.setPins(${pickupPoint?JSON.stringify(pickupPoint):'null'},${dropoffPoint?JSON.stringify(dropoffPoint):'null'}); true;`;
   const [details, setDetails] = useState('');
   const [orderType, setOrderType] = useState<'package'|'passenger'>('package');
   const [orderBusy, setOrderBusy] = useState(false);
@@ -89,7 +91,8 @@ export default function App() {
   }
 
   useEffect(() => {
-    mapRef.current?.injectJavaScript(`window.setPins(${pickupPoint?JSON.stringify(pickupPoint):'null'},${dropoffPoint?JSON.stringify(dropoffPoint):'null'}); true;`);
+    mapRef.current?.injectJavaScript(syncMapPins());
+    previewMapRef.current?.injectJavaScript(syncMapPins());
   }, [pickupPoint,dropoffPoint,mapExpanded]);
 
   useEffect(() => {
@@ -371,7 +374,7 @@ export default function App() {
                 <Pressable onPress={()=>setMapTarget('pickup')} style={[styles.mapChoice,mapTarget==='pickup'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='pickup'&&styles.mapChoiceTextActive]}>📍 الاستلام {pickupPoint?'✓':''}</Text></Pressable>
                 <Pressable onPress={()=>setMapTarget('dropoff')} style={[styles.mapChoice,mapTarget==='dropoff'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='dropoff'&&styles.mapChoiceTextActive]}>🏁 التسليم {dropoffPoint?'✓':''}</Text></Pressable>
               </View>
-              <View style={styles.mapFrame}><WebView originWhitelist={['*']} source={{html:MAP_HTML}} onMessage={handleMapMessage} javaScriptEnabled domStorageEnabled scrollEnabled /></View>
+              <View style={styles.mapFrame}><WebView ref={previewMapRef} originWhitelist={['*']} source={{html:MAP_HTML}} onMessage={handleMapMessage} onLoadEnd={()=>previewMapRef.current?.injectJavaScript(syncMapPins())} javaScriptEnabled domStorageEnabled scrollEnabled /></View>
               <Pressable onPress={()=>setMapExpanded(true)} style={styles.expandMapButton}><Text style={styles.expandMapText}>⛶ فتح الخريطة بحجم الشاشة</Text></Pressable>
               <Modal visible={mapExpanded} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>setMapExpanded(false)}>
                 <SafeAreaView style={styles.fullMapScreen}>
@@ -380,7 +383,7 @@ export default function App() {
                     <Pressable onPress={()=>setMapTarget('pickup')} style={[styles.mapChoice,mapTarget==='pickup'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='pickup'&&styles.mapChoiceTextActive]}>📍 الاستلام {pickupPoint?'✓':''}</Text></Pressable>
                     <Pressable onPress={()=>setMapTarget('dropoff')} style={[styles.mapChoice,mapTarget==='dropoff'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='dropoff'&&styles.mapChoiceTextActive]}>🏁 التسليم {dropoffPoint?'✓':''}</Text></Pressable>
                   </View>
-                  <WebView ref={mapRef} originWhitelist={['*']} source={{html:MAP_HTML}} onMessage={handleMapMessage} javaScriptEnabled domStorageEnabled style={styles.fullMapWeb} />
+                  <WebView ref={mapRef} originWhitelist={['*']} source={{html:MAP_HTML}} onMessage={handleMapMessage} onLoadEnd={()=>mapRef.current?.injectJavaScript(syncMapPins())} javaScriptEnabled domStorageEnabled style={styles.fullMapWeb} />
                   <Pressable onPress={useCurrentLocation} disabled={locationBusy} style={styles.fullMapLocation}><Text style={styles.locationButtonText}>{locationBusy?'جاري تحديد موقعك...':'◎ تحديد موقعي الحالي للاستلام'}</Text></Pressable>
                   <Text style={styles.fullMapHint}>اضغط على الخريطة لتحديد النقطة المختارة بالأعلى</Text>
                 </SafeAreaView>
