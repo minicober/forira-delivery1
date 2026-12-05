@@ -77,18 +77,20 @@ Deno.serve(async (req: Request) => {
     }
     if (packageDescription.length > 1000) return json(400, { error: "Package description is too long" });
 
-    // Resolve typed addresses on the server; the Geoapify key never reaches the mobile app.
-    const [pickupPoint, dropoffPoint] = await Promise.all([
-      geocodeAlexandria(pickupAddress, geoapifyKey),
-      geocodeAlexandria(dropoffAddress, geoapifyKey),
+    // Prefer validated customer map pins; geocode text only when a pin is absent.
+    const pickupLat = body.pickup_lat, pickupLng = body.pickup_lng;
+    const dropoffLat = body.dropoff_lat, dropoffLng = body.dropoff_lng;
+    const hasPickupPin = validCoordinate(pickupLat,30.9,31.4) && validCoordinate(pickupLng,29.7,30.2);
+    const hasDropoffPin = validCoordinate(dropoffLat,30.9,31.4) && validCoordinate(dropoffLng,29.7,30.2);
+    const [geoPickup,geoDropoff] = await Promise.all([
+      hasPickupPin ? Promise.resolve(null) : geocodeAlexandria(pickupAddress,geoapifyKey),
+      hasDropoffPin ? Promise.resolve(null) : geocodeAlexandria(dropoffAddress,geoapifyKey),
     ]);
-    if (!pickupPoint || !dropoffPoint) {
-      return json(422, { error: "تعذر تحديد أحد العنوانين داخل الإسكندرية. أضف اسم المنطقة والشارع ورقم العقار أو علامة مميزة." });
-    }
-    const pickup_lat = pickupPoint.lat;
-    const pickup_lng = pickupPoint.lng;
-    const dropoff_lat = dropoffPoint.lat;
-    const dropoff_lng = dropoffPoint.lng;
+    const pickupPoint = hasPickupPin ? {lat:pickupLat as number,lng:pickupLng as number} : geoPickup;
+    const dropoffPoint = hasDropoffPin ? {lat:dropoffLat as number,lng:dropoffLng as number} : geoDropoff;
+    if(!pickupPoint||!dropoffPoint) return json(422,{error:"تعذر تحديد أحد العنوانين داخل الإسكندرية. حدد النقطتين على الخريطة أو أضف وصف العنوان."});
+    const pickup_lat=pickupPoint.lat, pickup_lng=pickupPoint.lng;
+    const dropoff_lat=dropoffPoint.lat, dropoff_lng=dropoffPoint.lng;
 
     const { data: pricing, error: pricingError } = await supabase
       .from("pricing_settings")
