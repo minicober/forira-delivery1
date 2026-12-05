@@ -184,6 +184,10 @@ export default function App() {
       const p={lat:pos.coords.latitude,lng:pos.coords.longitude};
       if(p.lat<30.9||p.lat>31.4||p.lng<29.7||p.lng>30.2){Alert.alert('خارج نطاق الخدمة','الموقع الحالي خارج نطاق التوصيل داخل الإسكندرية.');return;}
       setMapTarget('pickup');setPickupPoint(p);
+      const places = await Location.reverseGeocodeAsync({ latitude: p.lat, longitude: p.lng });
+      const place = places?.[0];
+      const address = place ? [place.name, place.street, place.subregion, place.city].filter(Boolean).join('، ') : '';
+      setPickup(address || `موقعي الحالي (${p.lat.toFixed(5)}, ${p.lng.toFixed(5)})`);
       mapRef.current?.injectJavaScript(`window.centerOn(${p.lat},${p.lng}); true;`);
     } catch {Alert.alert('تعذر تحديد موقعك','تأكد من تشغيل خدمة الموقع وحاول مرة أخرى.');}
     finally {setLocationBusy(false);}
@@ -335,8 +339,10 @@ export default function App() {
               </View>
               <View style={styles.mapFrame}><WebView ref={mapRef} originWhitelist={['*']} source={{html:MAP_HTML}} onMessage={handleMapMessage} javaScriptEnabled domStorageEnabled /></View>
               <Pressable onPress={useCurrentLocation} disabled={locationBusy} style={styles.locationButton}><Text style={styles.locationButtonText}>{locationBusy?'جاري تحديد موقعك...':'◎ تحديد موقعي الحالي تلقائيًا للاستلام'}</Text></Pressable>
-              <Text style={styles.label}>وصف مكان الاستلام</Text>
-              <TextInput value={pickup} onChangeText={setPickup} placeholder="اسم المنطقة والشارع أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
+              <View style={styles.pickupAuto}>
+                <Text style={styles.pickupAutoTitle}>📍 مكان الاستلام من موقعك الحالي</Text>
+                <Text style={styles.pickupAutoText}>{pickup || 'اضغط تحديد موقعي الحالي وسيتم تحديد الاستلام تلقائيًا'}</Text>
+              </View>
               <Text style={styles.label}>وصف مكان التسليم (اكتب العنوان أو اختار نقطة على الخريطة)</Text>
               <TextInput value={dropoff} onChangeText={setDropoff} placeholder="اسم المنطقة والشارع أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
               {orderType==='package' && <><Text style={styles.label}>تفاصيل الطلب (اختياري)</Text>
@@ -382,7 +388,7 @@ const styles = StyleSheet.create({
   label:{fontSize:13,fontWeight:'800',color:'#354D5B',textAlign:'right',marginBottom:7,marginTop:12},
   input:{borderWidth:1,borderColor:'#E0E8EC',borderRadius:14,padding:13,fontSize:14,color:'#18313D',backgroundColor:'#FAFCFD'},
   multiline:{minHeight:76,textAlignVertical:'top'},
-  mapIntro:{fontSize:14,fontWeight:'900',color:NAVY,textAlign:'right',marginBottom:10},mapActions:{flexDirection:'row',gap:9,marginBottom:10},mapChoice:{flex:1,padding:12,borderRadius:12,backgroundColor:'#EEF3F6',alignItems:'center'},mapChoiceActive:{backgroundColor:NAVY},mapChoiceText:{fontSize:13,fontWeight:'800',color:NAVY},mapChoiceTextActive:{color:'#FFFFFF'},mapFrame:{height:440,borderRadius:18,overflow:'hidden',borderWidth:1,borderColor:'#C9D8E0'},locationButton:{alignSelf:'stretch',padding:12,backgroundColor:'#EAF5EF',borderRadius:12,marginTop:9,alignItems:'center'},locationButtonText:{color:'#167348',fontWeight:'900',fontSize:13},
+  mapIntro:{fontSize:14,fontWeight:'900',color:NAVY,textAlign:'right',marginBottom:10},mapActions:{flexDirection:'row',gap:9,marginBottom:10},mapChoice:{flex:1,padding:12,borderRadius:12,backgroundColor:'#EEF3F6',alignItems:'center'},mapChoiceActive:{backgroundColor:NAVY},mapChoiceText:{fontSize:13,fontWeight:'800',color:NAVY},mapChoiceTextActive:{color:'#FFFFFF'},mapFrame:{height:600,borderRadius:18,overflow:'hidden',borderWidth:1,borderColor:'#C9D8E0'},pickupAuto:{backgroundColor:'#EAF5EF',borderRadius:12,padding:12,marginTop:10},pickupAutoTitle:{fontSize:13,fontWeight:'900',color:'#167348',textAlign:'right'},pickupAutoText:{fontSize:12,color:'#355B48',textAlign:'right',marginTop:5},locationButton:{alignSelf:'stretch',padding:12,backgroundColor:'#EAF5EF',borderRadius:12,marginTop:9,alignItems:'center'},locationButtonText:{color:'#167348',fontWeight:'900',fontSize:13},
   button:{backgroundColor:ORANGE,borderRadius:15,padding:16,alignItems:'center',marginTop:18,elevation:2},
   disabled:{opacity:0.45},
   buttonText:{color:'#FFFFFF',fontSize:16,fontWeight:'900'},
