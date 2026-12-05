@@ -18,6 +18,10 @@ export default function App() {
   const [dropoff, setDropoff] = useState('');
   const [details, setDetails] = useState('');
   const [orderBusy, setOrderBusy] = useState(false);
+  const [userRole, setUserRole] = useState<string | null>(null);
+  const [adminDrivers, setAdminDrivers] = useState<any[]>([]);
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
 
   useEffect(() => {
     if (!supabase) { setAuthReady(true); return; }
@@ -28,6 +32,69 @@ export default function App() {
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
     return () => listener.subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!session || !supabase) {
+      setUserRole(null);
+      setAdminDrivers([]);
+      return;
+    }
+    supabase.from('profiles').select('role').eq('id', session.user.id).maybeSingle()
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          Alert.alert('تعذر التحقق من الصلاحية', error.message);
+          setUserRole(null);
+          return;
+        }
+        setUserRole(data?.role || 'customer');
+      });
+    return () => { active = false; };
+  }, [session]);
+
+  async function loadAdminDrivers() {
+    if (!supabase || userRole !== 'admin') return;
+    setAdminLoading(true);
+    try {
+      const { data, error } = await supabase.from('driver_profiles')
+        .select('user_id, full_name, phone, national_id, vehicle_type, vehicle_plate, driver_type, verification_status, is_available')
+        .order('full_name', { ascending: true });
+      if (error) throw error;
+      setAdminDrivers(data || []);
+    } catch (error) {
+      Alert.alert('تعذر تحميل طلبات الكباتن', error instanceof Error ? error.message : 'حاول مرة أخرى.');
+    } finally {
+      setAdminLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (userRole === 'admin') loadAdminDrivers();
+    else setAdminDrivers([]);
+  }, [userRole]);
+
+  async function reviewDriver(userId: string, decision: 'approved' | 'rejected') {
+    if (!supabase || userRole !== 'admin') return;
+    setReviewBusy(true);
+    try {
+      const { data, error } = await supabase.from('driver_profiles')
+        .update({ verification_status: decision, is_available: false })
+        .eq('user_id', userId)
+        .eq('verification_status', 'pending')
+        .select('user_id')
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('الطلب لم يعد قيد المراجعة. حدّث القائمة.');
+      Alert.alert(decision === 'approved' ? 'تم اعتماد الكابتن' : 'تم رفض طلب الكابتن',
+        decision === 'approved' ? 'تم اعتماد الحساب. الكابتن يحتاج لتفعيل حالة متاح من تطبيقه قبل استقبال الطلبات.' : 'تم رفض الطلب، ولن يستطيع الكابتن استقبال طلبات.');
+      await loadAdminDrivers();
+    } catch (error) {
+      Alert.alert('تعذر تحديث حالة الكابتن', error instanceof Error ? error.message : 'حاول مرة أخرى.');
+    } finally {
+      setReviewBusy(false);
+    }
+  }
 
   async function handleAuth() {
     if (!supabase) {
@@ -140,8 +207,44 @@ export default function App() {
               <View style={styles.accountInfo}><Text style={styles.welcome}>أهلاً بيك</Text><Text style={styles.accountText} numberOfLines={1}>{session.user.email}</Text></View>
               <Pressable onPress={handleSignOut}><Text style={styles.signOut}>خروج</Text></Pressable>
             </View>
-            <View style={styles.card}>
-              <Text style={styles.eyebrow}>طلب توصيل جديد</Text>
+            {userRole === 'admin' ? (
+              <View style={styles.adminCard}>
+                <Text style={styles.eyebrow}>لوحة إدارة FORIRA</Text>
+                <Text style={styles.title}>مراجعة طلبات الكباتن</Text>
+                <View style={styles.adminSummary}>
+                  <Text style={styles.adminSummaryText}>طلبات معلقة: {adminDrivers.filter(d => d.verification_status === 'pending').length}</Text>
+                  <Text style={styles.adminSummaryText}>معتمدون: {adminDrivers.filter(d => d.verification_status === 'approved').length}</Text>
+                </View>
+                <Pressable onPress={loadAdminDrivers} disabled={adminLoading} style={styles.adminRefresh}>
+                  <Text style={styles.adminRefreshText}>{adminLoading ? 'جاري التحديث...' : 'تحديث القائمة ↻'}</Text>
+                </Pressable>
+                {adminLoading && adminDrivers.length === 0 ? <ActivityIndicator color={ORANGE} /> :
+                  adminDrivers.length === 0 ? <Text style={styles.note}>لا توجد طلبات كباتن حتى الآن.</Text> :
+                  adminDrivers.map(driver => (
+                    <View key={driver.user_id} style={styles.driverReviewItem}>
+                      <Text style={styles.driverReviewName}>{driver.full_name || 'كابتن بدون اسم'}</Text>
+                      <Text style={styles.driverReviewMeta}>الهاتف: {driver.phone || 'غير مسجل'}</Text>
+                      <Text style={styles.driverReviewMeta}>الرقم القومي: {driver.national_id || 'غير مسجل'}</Text>
+                      <Text style={styles.driverReviewMeta}>نوع الحساب: {driver.driver_type === 'company' ? 'تابع للشركة' : 'مستقل'}</Text>
+                      <Text style={styles.driverReviewMeta}>المركبة: {driver.vehicle_type === 'motorcycle' ? 'موتوسيكل' : driver.vehicle_type || 'غير محدد'} • اللوحة: {driver.vehicle_plate || 'غير مسجلة'}</Text>
+                      <Text style={styles.driverReviewStatus}>الحالة: {driver.verification_status === 'approved' ? 'معتمد' : driver.verification_status === 'rejected' ? 'مرفوض' : 'قيد المراجعة'}</Text>
+                      {driver.verification_status === 'pending' && (
+                        <View style={styles.adminActions}>
+                          <Pressable disabled={reviewBusy} onPress={() => reviewDriver(driver.user_id, 'approved')} style={[styles.approveButton, reviewBusy && styles.disabled]}>
+                            <Text style={styles.adminActionText}>موافقة</Text>
+                          </Pressable>
+                          <Pressable disabled={reviewBusy} onPress={() => reviewDriver(driver.user_id, 'rejected')} style={[styles.rejectButton, reviewBusy && styles.disabled]}>
+                            <Text style={styles.adminActionText}>رفض</Text>
+                          </Pressable>
+                        </View>
+                      )}
+                    </View>
+                  ))}
+                <Text style={styles.note}>الموافقة لا تجعل الكابتن متاحًا تلقائيًا؛ يجب أن يفعّل استقبال الطلبات من تطبيق الكابتن.</Text>
+              </View>
+            ) : (
+              <View style={styles.card}>
+                <Text style={styles.eyebrow}>طلب توصيل جديد</Text>
               <Text style={styles.title}>هنوصل إيه وفين؟</Text>
               <View style={styles.addressBlock}>
                 <View style={styles.pinColumn}><View style={styles.greenDot}/><View style={styles.pinLine}/><View style={styles.orangeDot}/></View>
@@ -157,8 +260,8 @@ export default function App() {
               <View style={styles.priceCard}><View><Text style={styles.priceCaption}>سعر التوصيل</Text><Text style={styles.price}>يُحسب حسب المسافة</Text></View><Text style={styles.priceIcon}>💰</Text></View>
               <Pressable disabled={orderBusy} onPress={submit} style={[styles.button, orderBusy && styles.disabled]}><Text style={styles.buttonText}>{orderBusy ? 'جاري تحديد المسافة وإرسال الطلب...' : 'اطلب التوصيل ←'}</Text></Pressable>
               <Text style={styles.note}>اكتب العنوانين بالتفصيل. سيتم حساب المسافة والسعر تلقائيًا، والدفع نقدًا.</Text>
-            </View>
-          </>
+              </View>
+            )}
         )}
 
         <View style={styles.features}>
@@ -201,6 +304,19 @@ const styles = StyleSheet.create({
   switchText:{color:NAVY,fontWeight:'800',fontSize:13},
   note:{fontSize:11,color:'#7A8991',textAlign:'center',marginTop:12,lineHeight:18},
   accountRow:{backgroundColor:'#FFFFFF',padding:12,borderRadius:17,marginBottom:14,flexDirection:'row',alignItems:'center'},
+  adminCard:{backgroundColor:'#FFFFFF',borderRadius:23,padding:19,marginBottom:14,elevation:3,shadowColor:'#19384A',shadowOpacity:0.07,shadowRadius:12,shadowOffset:{width:0,height:5}},
+  adminSummary:{backgroundColor:'#FFF5ED',borderRadius:14,padding:12,marginBottom:12},
+  adminSummaryText:{fontSize:13,fontWeight:'900',color:NAVY,textAlign:'right',marginVertical:3},
+  adminRefresh:{alignSelf:'flex-start',backgroundColor:'#EAF1F5',paddingHorizontal:13,paddingVertical:9,borderRadius:12,marginBottom:8},
+  adminRefreshText:{fontSize:12,fontWeight:'900',color:NAVY},
+  driverReviewItem:{borderTopWidth:1,borderTopColor:'#E5EDF1',paddingTop:13,marginTop:12},
+  driverReviewName:{fontSize:17,fontWeight:'900',color:NAVY,textAlign:'right',marginBottom:5},
+  driverReviewMeta:{fontSize:12,color:'#526873',textAlign:'right',lineHeight:21},
+  driverReviewStatus:{fontSize:13,fontWeight:'900',color:ORANGE,textAlign:'right',marginTop:7},
+  adminActions:{flexDirection:'row',gap:9,marginTop:10},
+  approveButton:{flex:1,backgroundColor:'#198754',borderRadius:12,padding:13,alignItems:'center'},
+  rejectButton:{flex:1,backgroundColor:'#B83A3A',borderRadius:12,padding:13,alignItems:'center'},
+  adminActionText:{color:'#FFFFFF',fontSize:14,fontWeight:'900'},
   avatar:{width:42,height:42,borderRadius:14,backgroundColor:'#FFF0E6',alignItems:'center',justifyContent:'center'},
   avatarText:{fontSize:21},
   accountInfo:{flex:1,marginHorizontal:10},
