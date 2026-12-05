@@ -262,6 +262,7 @@ export default function App() {
               <Text style={styles.note}>اكتب العنوانين بالتفصيل. سيتم حساب المسافة والسعر تلقائيًا، والدفع نقدًا.</Text>
               </View>
             )}
+          </>
         )}
 
         <View style={styles.features}>
