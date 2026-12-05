@@ -1,0 +1,60 @@
+name: FORIRA Admin Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "admin-app/**"
+      - ".github/workflows/admin-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  admin-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin-app
+    steps:
+      - name: Check out FORIRA
+        uses: actions/checkout@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install dependencies
+        run: npm install
+      - name: Generate Android project
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://skwlowiveaklsvhuvfjx.supabase.co
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_J3mwao-2VwayHLjyXe0ong_HxuGQYGd
+        run: npx expo prebuild --platform android --non-interactive
+      - name: Build admin APK with embedded JavaScript bundle
+        working-directory: admin-app/android
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://skwlowiveaklsvhuvfjx.supabase.co
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_J3mwao-2VwayHLjyXe0ong_HxuGQYGd
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Upload admin APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FORIRA-admin-APK
+          path: admin-app/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish admin APK release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: forira-admin-${{ github.run_number }}-${{ github.run_attempt }}
+          name: FORIRA Admin App ${{ github.run_number }}
+          files: admin-app/android/app/build/outputs/apk/release/app-release.apk
+          fail_on_unmatched_files: true
+          generate_release_notes: false
+          make_latest: false
