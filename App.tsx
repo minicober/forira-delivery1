@@ -25,6 +25,7 @@ export default function App() {
   const [locationBusy, setLocationBusy] = useState(false);
   const mapRef = React.useRef<WebView>(null);
   const [details, setDetails] = useState('');
+  const [orderType, setOrderType] = useState<'package'|'passenger'>('package');
   const [orderBusy, setOrderBusy] = useState(false);
   const [userRole, setUserRole] = useState<string | null>(null);
   const [adminDrivers, setAdminDrivers] = useState<any[]>([]);
@@ -179,7 +180,8 @@ export default function App() {
         body: {
           pickup_address: pickup.trim(),
           dropoff_address: dropoff.trim(),
-          package_description: details.trim(),
+          order_type: orderType,
+          package_description: orderType === 'passenger' ? 'توصيل شخص واحد' : details.trim(),
           pickup_lat: pickupPoint.lat, pickup_lng: pickupPoint.lng,
           dropoff_lat: dropoffPoint.lat, dropoff_lng: dropoffPoint.lng,
         },
@@ -191,7 +193,7 @@ export default function App() {
       Alert.alert('تم إرسال طلبك بنجاح', `المسافة: ${distance} كم\\nسعر التوصيل: ${fee} جنيه\\nالدفع عند الاستلام نقدًا.`);
       setPickup(''); setDropoff(''); setPickupPoint(null); setDropoffPoint(null); setMapTarget('pickup');
       mapRef.current?.injectJavaScript('window.setPins(null,null); true;');
-      setDetails('');
+      setDetails(''); setOrderType('package');
     } catch (error) {
       Alert.alert('تعذر إرسال الطلب', error instanceof Error ? error.message : 'راجع العناوين وحاول مرة أخرى.');
     } finally {
@@ -280,8 +282,13 @@ export default function App() {
               </View>
             ) : (
               <View style={styles.card}>
-                <Text style={styles.eyebrow}>طلب توصيل جديد</Text>
-              <Text style={styles.title}>هنوصل إيه وفين؟</Text>
+                <Text style={styles.eyebrow}>طلب جديد من FORIRA</Text>
+              <Text style={styles.title}>اختار نوع الخدمة</Text>
+              <View style={styles.mapActions}>
+                <Pressable onPress={()=>setOrderType('package')} style={[styles.mapChoice,orderType==='package'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,orderType==='package'&&styles.mapChoiceTextActive]}>📦 توصيل طلبات</Text></Pressable>
+                <Pressable onPress={()=>setOrderType('passenger')} style={[styles.mapChoice,orderType==='passenger'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,orderType==='passenger'&&styles.mapChoiceTextActive]}>🛵 توصيل أشخاص</Text></Pressable>
+              </View>
+              <Text style={styles.mapIntro}>{orderType==='passenger'?'مشوار لشخص واحد مع الكابتن على الموتوسيكل.':'هنوصل طلبك من مكان الاستلام إلى عنوان التسليم.'}</Text>
               <Text style={styles.mapIntro}>الخريطة أكبر وأوضح — اختار نوع النقطة ثم اضغط على مكانها</Text>
               <View style={styles.mapActions}>
                 <Pressable onPress={()=>setMapTarget('pickup')} style={[styles.mapChoice,mapTarget==='pickup'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='pickup'&&styles.mapChoiceTextActive]}>📍 الاستلام {pickupPoint?'✓':''}</Text></Pressable>
@@ -293,11 +300,11 @@ export default function App() {
               <TextInput value={pickup} onChangeText={setPickup} placeholder="اسم المنطقة والشارع أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
               <Text style={styles.label}>وصف مكان التسليم (اكتب العنوان أو اختار نقطة على الخريطة)</Text>
               <TextInput value={dropoff} onChangeText={setDropoff} placeholder="اسم المنطقة والشارع أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
-              <Text style={styles.label}>تفاصيل إضافية (اختياري)</Text>
-              <TextInput value={details} onChangeText={setDetails} placeholder="قولنا أي معلومة تساعد الكابتن" placeholderTextColor="#98A5AC" style={[styles.input, styles.multiline]} multiline textAlign="right" />
-              <View style={styles.priceCard}><View><Text style={styles.priceCaption}>سعر التوصيل</Text><Text style={styles.price}>10 جنيه فتح الطلب + 3 جنيه لكل كم</Text></View><Text style={styles.priceIcon}>💰</Text></View>
-              <Pressable disabled={orderBusy} onPress={submit} style={[styles.button, orderBusy && styles.disabled]}><Text style={styles.buttonText}>{orderBusy ? 'جاري تحديد المسافة وإرسال الطلب...' : 'اطلب التوصيل ←'}</Text></Pressable>
-              <Text style={styles.note}>اكتب العنوانين بالتفصيل. سيتم حساب المسافة والسعر تلقائيًا، والدفع نقدًا.</Text>
+              {orderType==='package' && <><Text style={styles.label}>تفاصيل الطلب (اختياري)</Text>
+              <TextInput value={details} onChangeText={setDetails} placeholder="قولنا محتويات الطلب أو أي معلومة للكابتن" placeholderTextColor="#98A5AC" style={[styles.input, styles.multiline]} multiline textAlign="right" /></>}
+              <View style={styles.priceCard}><View><Text style={styles.priceCaption}>سعر {orderType==='passenger'?'الرحلة':'التوصيل'}</Text><Text style={styles.price}>{orderType==='passenger'?'10 جنيه فتح الرحلة + 5 جنيه لكل كم':'10 جنيه فتح الطلب + 3 جنيه لكل كم'}</Text></View><Text style={styles.priceIcon}>💰</Text></View>
+              <Pressable disabled={orderBusy} onPress={submit} style={[styles.button, orderBusy && styles.disabled]}><Text style={styles.buttonText}>{orderBusy ? 'جاري تحديد المسافة وإرسال الطلب...' : '{orderType==='passenger'?'اطلب مشوارك ←':'اطلب التوصيل ←'}'}</Text></Pressable>
+              <Text style={styles.note}>حدد مكان الركوب والوصول واكتب العنوانين بالتفصيل. السعر يُحسب حسب نوع الخدمة، والدفع نقدًا.</Text>
               </View>
             )}
           </>
