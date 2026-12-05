@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Audio } from 'expo-av';
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
@@ -41,6 +42,22 @@ export default function App() {
   const [adminLoading, setAdminLoading] = useState(false);
   const [reviewBusy, setReviewBusy] = useState(false);
   const [activeOrder, setActiveOrder] = useState<any>(null);
+  const previousOrderStatus = useRef<string | null>(null);
+  const customerAlertBusy = useRef(false);
+
+  async function playCustomerStatusAlert() {
+    if (customerAlertBusy.current) return;
+    customerAlertBusy.current = true;
+    try {
+      const { sound } = await Audio.Sound.createAsync(require('./driver-app/assets/new-order.wav'), { shouldPlay: true, volume: 1 });
+      sound.setOnPlaybackStatusUpdate(status => {
+        if (status.isLoaded && status.didJustFinish) {
+          sound.unloadAsync().catch(() => {});
+          customerAlertBusy.current = false;
+        }
+      });
+    } catch { customerAlertBusy.current = false; }
+  }
   const [captainContact, setCaptainContact] = useState<any>(null);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [mapExpanded, setMapExpanded] = useState(false);
@@ -146,15 +163,30 @@ export default function App() {
       const { data: order } = await supabase.from('delivery_orders').select('status').eq('id', activeOrder.id).maybeSingle();
       if (!alive || !order) return;
       setActiveOrder((old: any) => old ? { ...old, status: order.status } : old);
-      if (order.status === 'accepted' || order.status === 'picked_up') {
+      if (order.status === 'accepted' || order.status === 'arrived_pickup' || order.status === 'picked_up' || order.status === 'arrived_dropoff') {
         const { data } = await supabase.rpc('forira_get_order_contact', { p_order_id: activeOrder.id });
         if (alive) setCaptainContact(data || null);
       } else if (alive) setCaptainContact(null);
     };
     refreshContact();
     const timer = setInterval(refreshContact, 10000);
-    return () => { alive = false; clearInterval(timer); };
+    const channel = supabase.channel('customer-order-' + activeOrder.id)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'delivery_orders', filter: 'id=eq.' + activeOrder.id }, payload => {
+        if (alive && payload.new?.status) setActiveOrder((old: any) => old ? { ...old, status: payload.new.status } : old);
+      }).subscribe();
+    return () => { alive = false; clearInterval(timer); void supabase.removeChannel(channel); };
   }, [session, activeOrder?.id]);
+
+  useEffect(() => {
+    const status = activeOrder?.status;
+    const previous = previousOrderStatus.current;
+    if (status && previous && status !== previous && ['accepted','arrived_pickup','arrived_dropoff'].includes(status)) {
+      void playCustomerStatusAlert();
+      const message = status === 'accepted' ? 'الكابتن قبل طلبك وهو في طريقه إليك.' : status === 'arrived_pickup' ? 'الكابتن وصل إلى نقطة الاستلام.' : 'الكابتن وصل إلى نقطة التسليم.';
+      Alert.alert('تحديث من الكابتن', message);
+    }
+    if (status) previousOrderStatus.current = status;
+  }, [activeOrder?.status]);
 
   useEffect(() => {
     if (userRole === 'admin') loadAdminDrivers();
@@ -324,6 +356,7 @@ export default function App() {
       });
       if (error) throw error;
       if (!data?.order?.id) throw new Error(data?.error || 'لم يتم تأكيد إنشاء الطلب.');
+      previousOrderStatus.current = data.order.status || 'pending';
       setActiveOrder({ id: data.order.id, status: data.order.status || 'pending', order_type: orderType });
       const distance = Number(data.order.distance_km).toFixed(2);
       const fee = Number(data.order.delivery_fee).toFixed(0);
@@ -415,7 +448,7 @@ export default function App() {
               <View style={styles.card}>
                 {activeOrder && activeOrder.status !== 'delivered' && activeOrder.status !== 'cancelled' && <View style={styles.priceCard}>
                   <Text style={styles.title}>متابعة آخر طلب</Text>
-                  <Text style={styles.mapIntro}>الحالة: {activeOrder.status === 'pending' ? 'في انتظار قبول كابتن' : activeOrder.status === 'accepted' ? 'الكابتن قبل الطلب' : 'تم استلام الطلب وجارٍ التوصيل'}</Text>
+                  <Text style={styles.mapIntro}>الحالة: {activeOrder.status === 'pending' ? 'في انتظار قبول كابتن' : activeOrder.status === 'accepted' ? 'الكابتن قبل الطلب' : activeOrder.status === 'arrived_pickup' ? 'الكابتن وصل لمكان الاستلام' : activeOrder.status === 'picked_up' ? 'تم الاستلام وفي الطريق للتسليم' : activeOrder.status === 'arrived_dropoff' ? 'الكابتن وصل لمكان التسليم' : 'تم إتمام الرحلة'}</Text>
                   {!!captainContact?.phone && <Text style={styles.mapIntro}>هاتف الكابتن: {captainContact.phone}</Text>}
                   {!captainContact?.phone && activeOrder.status === 'pending' && <Text style={styles.mapIntro}>سيظهر رقم الكابتن بعد قبول الطلب.</Text>}
                   {activeOrder.status === 'pending' && <Pressable disabled={cancelBusy} onPress={cancelPendingOrder} style={[styles.cancelOrderButton, cancelBusy && styles.disabled]}><Text style={styles.cancelOrderText}>{cancelBusy ? 'جاري إلغاء الرحلة...' : 'إلغاء الرحلة'}</Text></Pressable>}
