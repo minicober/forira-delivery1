@@ -295,7 +295,7 @@ export default function App() {
               <TextInput value={dropoff} onChangeText={setDropoff} placeholder="اسم المنطقة والشارع أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
               <Text style={styles.label}>تفاصيل إضافية (اختياري)</Text>
               <TextInput value={details} onChangeText={setDetails} placeholder="قولنا أي معلومة تساعد الكابتن" placeholderTextColor="#98A5AC" style={[styles.input, styles.multiline]} multiline textAlign="right" />
-              <View style={styles.priceCard}><View><Text style={styles.priceCaption}>سعر التوصيل</Text><Text style={styles.price}>يُحسب حسب المسافة</Text></View><Text style={styles.priceIcon}>💰</Text></View>
+              <View style={styles.priceCard}><View><Text style={styles.priceCaption}>سعر التوصيل</Text><Text style={styles.price}>10 جنيه فتح الطلب + 3 جنيه لكل كم</Text></View><Text style={styles.priceIcon}>💰</Text></View>
               <Pressable disabled={orderBusy} onPress={submit} style={[styles.button, orderBusy && styles.disabled]}><Text style={styles.buttonText}>{orderBusy ? 'جاري تحديد المسافة وإرسال الطلب...' : 'اطلب التوصيل ←'}</Text></Pressable>
               <Text style={styles.note}>اكتب العنوانين بالتفصيل. سيتم حساب المسافة والسعر تلقائيًا، والدفع نقدًا.</Text>
               </View>
