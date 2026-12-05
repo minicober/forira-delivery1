@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "FORIRA ADMIN",
+    "slug": "forira-admin",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.forira.admin",
+      "versionCode": 1
+    }
+  }
+}
