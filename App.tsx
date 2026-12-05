@@ -65,6 +65,12 @@ export default function App() {
     return () => { active = false; };
   }, [session]);
 
+  useEffect(() => {
+    if (!session || userRole !== 'customer' || pickupPoint || locationBusy) return;
+    // Determine pickup automatically after the customer enters the ordering screen.
+    useCurrentLocation();
+  }, [session, userRole]);
+
   async function loadAdminDrivers() {
     if (!supabase || userRole !== 'admin') return;
     setAdminLoading(true);
