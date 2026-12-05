@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Audio } from 'expo-av';
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { StatusBar } from 'expo-status-bar';
@@ -35,6 +36,22 @@ export default function App() {
   const [availableOrders, setAvailableOrders] = useState<any[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [orderContacts, setOrderContacts] = useState<Record<string, any>>({});
+  const seenAvailableOrderIds = useRef<Set<string> | null>(null);
+  const soundBusy = useRef(false);
+
+  async function playNewOrderAlert() {
+    if (soundBusy.current) return;
+    soundBusy.current = true;
+    try {
+      const { sound } = await Audio.Sound.createAsync(require('./assets/new-order.wav'), { shouldPlay: true, volume: 1.0 });
+      sound.setOnPlaybackStatusUpdate(status => {
+        if (status.isLoaded && status.didJustFinish) {
+          sound.unloadAsync().catch(() => {});
+          soundBusy.current = false;
+        }
+      });
+    } catch { soundBusy.current = false; }
+  }
 
   useEffect(() => {
     if (!supabase) { setReady(true); return; }
@@ -66,7 +83,15 @@ export default function App() {
       if (assignedError) throw assignedError;
       if (availableError) throw availableError;
       setOrders(assigned || []);
-      setAvailableOrders(available || []);
+      const freshAvailable = available || [];
+      if (seenAvailableOrderIds.current === null) {
+        seenAvailableOrderIds.current = new Set(freshAvailable.map((item: any) => item.id));
+      } else {
+        const hasNewOrder = freshAvailable.some((item: any) => !seenAvailableOrderIds.current!.has(item.id));
+        freshAvailable.forEach((item: any) => seenAvailableOrderIds.current!.add(item.id));
+        if (hasNewOrder) playNewOrderAlert();
+      }
+      setAvailableOrders(freshAvailable);
       const contacts: Record<string, any> = {};
       for (const order of assigned || []) {
         const { data: contact } = await supabase.rpc('forira_get_order_contact', { p_order_id: order.id });
@@ -110,6 +135,12 @@ export default function App() {
     if (session && profile?.verification_status === 'approved') loadAssignedOrders();
     else { setOrders([]); setAvailableOrders([]); }
   }, [session, profile?.verification_status]);
+
+  useEffect(() => {
+    if (!session || profile?.verification_status !== 'approved' || !profile?.is_available) return;
+    const timer = setInterval(() => { loadAssignedOrders(); }, 12000);
+    return () => clearInterval(timer);
+  }, [session, profile?.verification_status, profile?.is_available]);
 
   async function auth() {
     if (!supabase) return Alert.alert('الإعداد ناقص', 'اتصال قاعدة البيانات غير مضبوط في نسخة الكابتن.');
