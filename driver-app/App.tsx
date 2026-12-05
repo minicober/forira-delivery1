@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Audio } from 'expo-av';
 import * as Location from 'expo-location';
-import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { StatusBar } from 'expo-status-bar';
 import type { Session } from '@supabase/supabase-js';
@@ -10,6 +10,7 @@ import { supabase } from './src/lib/supabase';
 const NAVY = '#102E43';
 const ORANGE = '#FF7417';
 function OrderMap({ order }: { order: any }) {
+  const [expanded, setExpanded] = useState(false);
   const pickupLat = Number(order.pickup_lat);
   const pickupLng = Number(order.pickup_lng);
   const dropoffLat = Number(order.dropoff_lat);
@@ -17,7 +18,20 @@ function OrderMap({ order }: { order: any }) {
   const valid = [pickupLat, pickupLng, dropoffLat, dropoffLng].every(Number.isFinite) && Math.abs(pickupLat) <= 90 && Math.abs(dropoffLat) <= 90 && Math.abs(pickupLng) <= 180 && Math.abs(dropoffLng) <= 180 && (pickupLat !== 0 || pickupLng !== 0) && (dropoffLat !== 0 || dropoffLng !== 0);
   if (!valid) return <View style={s.mapMissing}><Text style={s.mapMissingText}>موقع الاستلام أو التسليم غير متوفر لهذا الطلب</Text></View>;
   const html = '<!doctype html><html lang="ar"><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;padding:0;background:#eef3f5}.leaflet-control-attribution{font-size:9px!important}</style></head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>const map=L.map("map",{zoomControl:true,scrollWheelZoom:false}).setView([' + pickupLat + ',' + pickupLng + '],13);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);const a=L.circleMarker([' + pickupLat + ',' + pickupLng + '],{radius:9,color:"#fff",weight:3,fillColor:"#16a34a",fillOpacity:1}).addTo(map).bindTooltip("الاستلام",{permanent:true,direction:"top"});const b=L.circleMarker([' + dropoffLat + ',' + dropoffLng + '],{radius:9,color:"#fff",weight:3,fillColor:"#f97316",fillOpacity:1}).addTo(map).bindTooltip("التسليم",{permanent:true,direction:"top"});map.fitBounds(L.latLngBounds([a.getLatLng(),b.getLatLng()]).pad(0.22));</script></body></html>';
-  return <View style={s.mapWrap}><Text style={s.mapHeading}>خريطة مواقع الاستلام والتسليم</Text><WebView originWhitelist={['*']} source={{ html }} javaScriptEnabled domStorageEnabled scrollEnabled={false} style={s.mapWeb} /></View>;
+  return <View style={s.mapWrap}>
+    <Text style={s.mapHeading}>خريطة مواقع الاستلام والتسليم</Text>
+    <WebView originWhitelist={['*']} source={{ html }} javaScriptEnabled domStorageEnabled scrollEnabled={false} style={s.mapWeb} />
+    <Pressable onPress={()=>setExpanded(true)} style={{backgroundColor:NAVY,padding:12,alignItems:'center'}}><Text style={{color:'#fff',fontWeight:'900'}}>⛶ فتح الخريطة بحجم الشاشة</Text></Pressable>
+    <Modal visible={expanded} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>setExpanded(false)}>
+      <SafeAreaView style={{flex:1,backgroundColor:'#fff'}}>
+        <View style={{height:58,backgroundColor:NAVY,flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:16}}>
+          <Text style={{color:'#fff',fontSize:17,fontWeight:'900'}}>مسار الرحلة</Text>
+          <Pressable onPress={()=>setExpanded(false)} style={{padding:10}}><Text style={{color:'#fff',fontWeight:'900'}}>إغلاق ✕</Text></Pressable>
+        </View>
+        <WebView originWhitelist={['*']} source={{html}} javaScriptEnabled domStorageEnabled style={{flex:1}} />
+      </SafeAreaView>
+    </Modal>
+  </View>;
 }
 
 export default function App() {
