@@ -185,6 +185,7 @@ export default function App() {
     try { const m=JSON.parse(event.nativeEvent.data); if(m.type!=='mapTap') return;
       const p={lat:Number(m.lat),lng:Number(m.lng)};
       if(!Number.isFinite(p.lat)||!Number.isFinite(p.lng)) return;
+      setQuote(null);
       if(mapTarget==='pickup') setPickupPoint(p); else setDropoffPoint(p);
     } catch {}
   }
@@ -201,6 +202,7 @@ export default function App() {
       const place = places?.[0];
       const address = place ? [place.name, place.street, place.subregion, place.city].filter(Boolean).join('، ') : '';
       setPickup(address || `موقعي الحالي (${p.lat.toFixed(5)}, ${p.lng.toFixed(5)})`);
+      setQuote(null);
       mapRef.current?.injectJavaScript(`window.centerOn(${p.lat},${p.lng}); true;`);
     } catch {Alert.alert('تعذر تحديد موقعك','تأكد من تشغيل خدمة الموقع وحاول مرة أخرى.');}
     finally {setLocationBusy(false);}
@@ -379,8 +381,8 @@ export default function App() {
                 <Text style={styles.eyebrow}>طلب جديد من FORIRA</Text>
               <Text style={styles.title}>اختار نوع الخدمة</Text>
               <View style={styles.mapActions}>
-                <Pressable onPress={()=>setOrderType('package')} style={[styles.mapChoice,orderType==='package'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,orderType==='package'&&styles.mapChoiceTextActive]}>توصيل طلبات</Text></Pressable>
-                <Pressable onPress={()=>setOrderType('passenger')} style={[styles.mapChoice,orderType==='passenger'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,orderType==='passenger'&&styles.mapChoiceTextActive]}>مشوار أفراد</Text></Pressable>
+                <Pressable onPress={()=>{setOrderType('package');setQuote(null);}} style={[styles.mapChoice,orderType==='package'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,orderType==='package'&&styles.mapChoiceTextActive]}>توصيل طلبات</Text></Pressable>
+                <Pressable onPress={()=>{setOrderType('passenger');setQuote(null);}} style={[styles.mapChoice,orderType==='passenger'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,orderType==='passenger'&&styles.mapChoiceTextActive]}>مشوار أفراد</Text></Pressable>
               </View>
               <Text style={styles.mapIntro}>{orderType==='passenger'?'مشوار لشخص واحد مع الكابتن على الموتوسيكل.':'هنوصل طلبك من مكان الاستلام إلى عنوان التسليم.'}</Text>
               <Text style={styles.mapIntro}>حدد نقطة الاستلام والوصول على الخريطة</Text>
@@ -408,7 +410,7 @@ export default function App() {
                 <Text style={styles.pickupAutoText}>{pickup || 'اضغط تحديد موقعي الحالي وسيتم تحديد الاستلام تلقائيًا'}</Text>
               </View>
               <Text style={styles.label}>وصف مكان التسليم (اكتب العنوان أو اختار نقطة على الخريطة)</Text>
-              <TextInput value={dropoff} onChangeText={setDropoff} placeholder="اسم المنطقة والشارع أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
+              <TextInput value={dropoff} onChangeText={value=>{setDropoff(value);setQuote(null);}} placeholder="اسم المنطقة والشارع أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
               {orderType==='package' && <><Text style={styles.label}>تفاصيل الطلب (اختياري)</Text>
               <TextInput value={details} onChangeText={setDetails} placeholder="قولنا محتويات الطلب أو أي معلومة للكابتن" placeholderTextColor="#98A5AC" style={[styles.input, styles.multiline]} multiline textAlign="right" /></>}
               <View style={styles.priceCard}><View><Text style={styles.priceCaption}>التكلفة الفعلية حسب الطريق</Text><Text style={styles.price}>{quote && quote.order_type === orderType ? `${Number(quote.delivery_fee).toFixed(0)} جنيه` : 'احسب السعر أولاً'}</Text>{quote && quote.order_type === orderType && <Text style={styles.quoteDistance}>المسافة: {Number(quote.distance_km).toFixed(2)} كم</Text>}</View><Text style={styles.priceIcon}>💰</Text></View>
