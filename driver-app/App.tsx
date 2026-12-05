@@ -6,6 +6,7 @@ import { WebView } from 'react-native-webview';
 import { StatusBar } from 'expo-status-bar';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './src/lib/supabase';
+import { registerForiraPush } from './src/lib/push';
 
 const NAVY = '#142B3B';
 const ORANGE = '#FF6B4A';
@@ -69,6 +70,11 @@ export default function App() {
   }
 
   useEffect(() => {
+    if (!supabase || !session) return;
+    registerForiraPush(supabase, session.user.id, 'captain').catch(error => console.warn('FORIRA push registration failed:', error));
+  }, [session]);
+
+  useEffect(() => {
     if (!supabase) { setReady(true); return; }
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
     const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
@@ -125,6 +131,7 @@ export default function App() {
       const { error } = await supabase.rpc('forira_claim_order', { p_order_id: orderId });
       if (error) throw error;
       Alert.alert('تم قبول الطلب', 'الطلب أصبح مسندًا إليك.');
+      await supabase.functions.invoke('forira-notify', { body: { order_id: orderId, event: 'accepted' } }).catch(() => {});
       await loadAssignedOrders();
       const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type').eq('user_id', session!.user.id).maybeSingle();
       setProfile(data);
@@ -138,6 +145,7 @@ export default function App() {
     try {
       const { error } = await supabase.rpc('forira_update_order_status', { p_order_id: orderId, p_new_status: nextStatus });
       if (error) throw error;
+      await supabase.functions.invoke('forira-notify', { body: { order_id: orderId, event: nextStatus } }).catch(() => {});
       Alert.alert('تم تحديث الطلب', nextStatus === 'arrived_pickup' ? 'تم تسجيل وصولك إلى نقطة الاستلام.' : nextStatus === 'picked_up' ? 'تم تأكيد استلام الطلب أو ركوب العميل.' : nextStatus === 'arrived_dropoff' ? 'تم تسجيل وصولك إلى نقطة التسليم.' : 'تم إتمام الرحلة بنجاح.');
       await loadAssignedOrders();
       const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type').eq('user_id', session!.user.id).maybeSingle();
