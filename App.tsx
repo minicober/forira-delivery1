@@ -29,6 +29,8 @@ export default function App() {
   const [details, setDetails] = useState('');
   const [orderType, setOrderType] = useState<'package'|'passenger'>('package');
   const [orderBusy, setOrderBusy] = useState(false);
+  const [quoteBusy, setQuoteBusy] = useState(false);
+  const [quote, setQuote] = useState<{distance_km:number;delivery_fee:number;order_type:string}|null>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
   const [adminDrivers, setAdminDrivers] = useState<any[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
@@ -235,6 +237,24 @@ export default function App() {
     ]);
   }
 
+  async function calculateQuote() {
+    if (!supabase || !session) { Alert.alert('سجّل الدخول أولاً', 'لازم تكون مسجل دخولك لحساب السعر.'); return; }
+    if (!pickupPoint || !dropoffPoint || !pickup.trim() || !dropoff.trim()) { Alert.alert('حدد العنوانين', 'اختار نقطة الاستلام والتسليم واكتب وصف العنوانين قبل حساب السعر.'); return; }
+    setQuoteBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('create-order', { body: {
+        pickup_address: pickup.trim(), dropoff_address: dropoff.trim(), order_type: orderType,
+        package_description: orderType === 'passenger' ? 'توصيل شخص واحد' : details.trim(),
+        pickup_lat: pickupPoint.lat, pickup_lng: pickupPoint.lng,
+        dropoff_lat: dropoffPoint.lat, dropoff_lng: dropoffPoint.lng, quote_only: true,
+      }});
+      if (error) throw error;
+      if (!data?.quote || !Number.isFinite(Number(data.quote.distance_km)) || !Number.isFinite(Number(data.quote.delivery_fee))) throw new Error(data?.error || 'تعذر حساب السعر.');
+      setQuote(data.quote);
+    } catch (error) { setQuote(null); Alert.alert('تعذر حساب السعر', error instanceof Error ? error.message : 'راجع العنوانين وحاول مرة أخرى.'); }
+    finally { setQuoteBusy(false); }
+  }
+
   async function submit() {
     if (!supabase || !session) {
       Alert.alert('سجّل الدخول أولاً', 'لازم تكون مسجل دخولك عشان تبعت طلب.');
@@ -245,6 +265,7 @@ export default function App() {
       Alert.alert('بيانات ناقصة', 'اكتب عنوان الاستلام وعنوان التسليم بالتفصيل.');
       return;
     }
+    if (!quote || quote.order_type !== orderType) { Alert.alert('احسب السعر أولاً', 'اضغط على زر حساب السعر والمسافة قبل تأكيد الطلب.'); return; }
     setOrderBusy(true);
     try {
       const { data, error } = await supabase.functions.invoke('create-order', {
@@ -263,7 +284,7 @@ export default function App() {
       const distance = Number(data.order.distance_km).toFixed(2);
       const fee = Number(data.order.delivery_fee).toFixed(0);
       Alert.alert('تم إرسال طلبك بنجاح', `المسافة: ${distance} كم\\nسعر التوصيل: ${fee} جنيه\\nالدفع عند الاستلام نقدًا.`);
-      setPickup(''); setDropoff(''); setPickupPoint(null); setDropoffPoint(null); setMapTarget('pickup');
+      setPickup(''); setDropoff(''); setPickupPoint(null); setDropoffPoint(null); setMapTarget('pickup'); setQuote(null);
       mapRef.current?.injectJavaScript('window.setPins(null,null); true;');
       setDetails(''); setOrderType('package');
     } catch (error) {
@@ -390,9 +411,10 @@ export default function App() {
               <TextInput value={dropoff} onChangeText={setDropoff} placeholder="اسم المنطقة والشارع أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
               {orderType==='package' && <><Text style={styles.label}>تفاصيل الطلب (اختياري)</Text>
               <TextInput value={details} onChangeText={setDetails} placeholder="قولنا محتويات الطلب أو أي معلومة للكابتن" placeholderTextColor="#98A5AC" style={[styles.input, styles.multiline]} multiline textAlign="right" /></>}
-              <View style={styles.priceCard}><View><Text style={styles.priceCaption}>سعر {orderType==='passenger'?'الرحلة':'التوصيل'}</Text><Text style={styles.price}>{orderType==='passenger'?'10 جنيه بداية الرحلة + 5 جنيه لكل كم':'10 جنيه بداية التوصيل + 3 جنيه لكل كم'}</Text></View><Text style={styles.priceIcon}>💰</Text></View>
-              <Pressable disabled={orderBusy} onPress={submit} style={[styles.button, orderBusy && styles.disabled]}><Text style={styles.buttonText}>{orderBusy ? 'جاري تحديد المسافة وإرسال الطلب...' : orderType === 'passenger' ? 'اطلب مشوارك ←' : 'اطلب التوصيل ←'}</Text></Pressable>
-              <Text style={styles.note}>حدد مكان الركوب والوصول واكتب العنوانين بالتفصيل. السعر يُحسب حسب نوع الخدمة، والدفع نقدًا.</Text>
+              <View style={styles.priceCard}><View><Text style={styles.priceCaption}>التكلفة الفعلية حسب الطريق</Text><Text style={styles.price}>{quote && quote.order_type === orderType ? `${Number(quote.delivery_fee).toFixed(0)} جنيه` : 'احسب السعر أولاً'}</Text>{quote && quote.order_type === orderType && <Text style={styles.quoteDistance}>المسافة: {Number(quote.distance_km).toFixed(2)} كم</Text>}</View><Text style={styles.priceIcon}>💰</Text></View>
+              <Pressable disabled={quoteBusy || orderBusy} onPress={calculateQuote} style={[styles.quoteButton,(quoteBusy || orderBusy)&&styles.disabled]}><Text style={styles.quoteButtonText}>{quoteBusy ? 'جاري حساب المسافة والسعر...' : 'احسب السعر والمسافة'}</Text></Pressable>
+              <Pressable disabled={orderBusy || !quote || quote.order_type !== orderType} onPress={submit} style={[styles.button,(orderBusy || !quote || quote.order_type !== orderType)&&styles.disabled]}><Text style={styles.buttonText}>{orderBusy ? 'جاري تأكيد الطلب...' : orderType === 'passenger' ? 'أكد واطلب مشوارك ←' : 'أكد واطلب التوصيل ←'}</Text></Pressable>
+              <Text style={styles.note}>السعر والمسافة محسوبان من مسار الطريق وإعدادات التسعير الحالية. الدفع نقدًا.</Text>
               </View>
             )}
           </>
@@ -467,6 +489,9 @@ const styles = StyleSheet.create({
   addressFields:{flex:1},
   priceCard:{backgroundColor:'#FFF5ED',borderRadius:16,padding:14,marginTop:18,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
   priceCaption:{fontSize:11,color:'#91664C',fontWeight:'700'},
+  quoteDistance:{fontSize:12,color:'#526873',fontWeight:'800',marginTop:5},
+  quoteButton:{backgroundColor:'#EAF1F5',borderRadius:14,padding:15,alignItems:'center',marginTop:12,borderWidth:1,borderColor:'#DCE6EB'},
+  quoteButtonText:{color:NAVY,fontSize:14,fontWeight:'900'},
   price:{fontSize:22,fontWeight:'900',color:NAVY,marginTop:3},
   priceIcon:{fontSize:27},
   features:{flexDirection:'row',justifyContent:'space-between',marginTop:17},
