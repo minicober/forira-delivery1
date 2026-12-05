@@ -123,6 +123,18 @@ export default function App() {
     finally { setBusy(false); }
   }
 
+  async function forgotPassword() {
+    if (!supabase) return Alert.alert('الإعداد ناقص', 'اتصال قاعدة البيانات غير مضبوط.');
+    if (!email.trim()) return Alert.alert('اكتب البريد الإلكتروني', 'اكتب البريد المسجل في حساب الكابتن أولاً.');
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
+      if (error) throw error;
+      Alert.alert('تم إرسال رابط الاستعادة', 'راجع بريدك الإلكتروني واتبع رابط إعادة تعيين كلمة المرور.');
+    } catch (e) { Alert.alert('تعذر إرسال الرابط', e instanceof Error ? e.message : 'حاول مرة أخرى.'); }
+    finally { setBusy(false); }
+  }
+
   async function saveDriver() {
     if (!supabase || !session) return;
     if (!name.trim() || !phone.trim() || !nationalId.trim()) return Alert.alert('بيانات ناقصة', 'اكتب الاسم ورقم الهاتف والرقم القومي.');
@@ -176,6 +188,7 @@ export default function App() {
       <Text style={s.label}>البريد الإلكتروني</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="name@example.com" placeholderTextColor="#98A5AC" style={s.input}/>
       <Text style={s.label}>كلمة المرور</Text><TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="6 أحرف على الأقل" placeholderTextColor="#98A5AC" style={s.input}/>
       <Pressable disabled={busy} onPress={auth} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{busy?'جاري التنفيذ…':signup?'إنشاء حساب كابتن':'تسجيل الدخول'}</Text></Pressable>
+      {!signup && <Pressable disabled={busy} onPress={forgotPassword} style={s.link}><Text style={s.linkText}>نسيت كلمة المرور؟</Text></Pressable>}
       <Pressable onPress={()=>setSignup(!signup)} style={s.link}><Text style={s.linkText}>{signup?'عندي حساب بالفعل — دخول':'كابتن جديد؟ أنشئ حسابك'}</Text></Pressable>
     </View> : !profile ? <View style={s.card}>
       <Text style={s.eyebrow}>خطوة واحدة قبل المراجعة</Text><Text style={s.heading}>بيانات الكابتن والموتوسيكل</Text>
@@ -241,7 +254,7 @@ const s=StyleSheet.create({
  ordersHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
  refreshButton:{backgroundColor:'#FFF3EA',paddingHorizontal:11,paddingVertical:7,borderRadius:12},refreshText:{fontSize:12,color:ORANGE,fontWeight:'900'},
  orderItem:{borderTopWidth:1,borderTopColor:'#E8EEF1',paddingTop:12,marginTop:12},
- mapWrap:{marginTop:12,borderRadius:14,overflow:'hidden',borderWidth:1,borderColor:'#DCE5E9',backgroundColor:'#fff'},mapHeading:{fontSize:13,fontWeight:'900',color:NAVY,textAlign:'right',padding:10},mapWeb:{height:230,width:'100%'},mapMissing:{marginTop:10,padding:12,backgroundColor:'#FFF3EA',borderRadius:12},mapMissingText:{fontSize:12,color:'#91664C',textAlign:'right',fontWeight:'800'},
+ mapWrap:{marginTop:12,borderRadius:14,overflow:'hidden',borderWidth:1,borderColor:'#DCE5E9',backgroundColor:'#fff'},mapHeading:{fontSize:13,fontWeight:'900',color:NAVY,textAlign:'right',padding:10},mapWeb:{height:410,width:'100%'},mapMissing:{marginTop:10,padding:12,backgroundColor:'#FFF3EA',borderRadius:12},mapMissingText:{fontSize:12,color:'#91664C',textAlign:'right',fontWeight:'800'},
  orderStatus:{fontSize:14,fontWeight:'900',color:ORANGE,textAlign:'right',marginBottom:6},
  orderLine:{fontSize:13,color:'#354D5B',textAlign:'right',lineHeight:21},
  orderMeta:{fontSize:12,color:'#687B85',textAlign:'right',marginTop:5,fontWeight:'800'},
