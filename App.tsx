@@ -31,6 +31,8 @@ export default function App() {
   const [adminDrivers, setAdminDrivers] = useState<any[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
   const [reviewBusy, setReviewBusy] = useState(false);
+  const [activeOrder, setActiveOrder] = useState<any>(null);
+  const [captainContact, setCaptainContact] = useState<any>(null);
 
   useEffect(() => {
     if (!supabase) { setAuthReady(true); return; }
@@ -81,6 +83,23 @@ export default function App() {
   useEffect(() => {
     mapRef.current?.injectJavaScript(`window.setPins(${pickupPoint?JSON.stringify(pickupPoint):'null'},${dropoffPoint?JSON.stringify(dropoffPoint):'null'}); true;`);
   }, [pickupPoint,dropoffPoint]);
+
+  useEffect(() => {
+    if (!session || !supabase || !activeOrder?.id) { setCaptainContact(null); return; }
+    let alive = true;
+    const refreshContact = async () => {
+      const { data: order } = await supabase.from('delivery_orders').select('status').eq('id', activeOrder.id).maybeSingle();
+      if (!alive || !order) return;
+      setActiveOrder((old: any) => old ? { ...old, status: order.status } : old);
+      if (order.status === 'accepted' || order.status === 'picked_up') {
+        const { data } = await supabase.rpc('forira_get_order_contact', { p_order_id: activeOrder.id });
+        if (alive) setCaptainContact(data || null);
+      } else if (alive) setCaptainContact(null);
+    };
+    refreshContact();
+    const timer = setInterval(refreshContact, 10000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [session, activeOrder?.id]);
 
   useEffect(() => {
     if (userRole === 'admin') loadAdminDrivers();
@@ -200,6 +219,7 @@ export default function App() {
       });
       if (error) throw error;
       if (!data?.order?.id) throw new Error(data?.error || 'لم يتم تأكيد إنشاء الطلب.');
+      setActiveOrder({ id: data.order.id, status: data.order.status || 'pending', order_type: orderType });
       const distance = Number(data.order.distance_km).toFixed(2);
       const fee = Number(data.order.delivery_fee).toFixed(0);
       Alert.alert('تم إرسال طلبك بنجاح', `المسافة: ${distance} كم\\nسعر التوصيل: ${fee} جنيه\\nالدفع عند الاستلام نقدًا.`);
@@ -295,6 +315,12 @@ export default function App() {
               </View>
             ) : (
               <View style={styles.card}>
+                {activeOrder && activeOrder.status !== 'delivered' && activeOrder.status !== 'cancelled' && <View style={styles.priceCard}>
+                  <Text style={styles.title}>متابعة آخر طلب</Text>
+                  <Text style={styles.mapIntro}>الحالة: {activeOrder.status === 'pending' ? 'في انتظار قبول كابتن' : activeOrder.status === 'accepted' ? 'الكابتن قبل الطلب' : 'تم استلام الطلب وجارٍ التوصيل'}</Text>
+                  {!!captainContact?.phone && <Text style={styles.mapIntro}>هاتف الكابتن: {captainContact.phone}</Text>}
+                  {!captainContact?.phone && activeOrder.status === 'pending' && <Text style={styles.mapIntro}>سيظهر رقم الكابتن بعد قبول الطلب.</Text>}
+                </View>}
                 <Text style={styles.eyebrow}>طلب جديد من FORIRA</Text>
               <Text style={styles.title}>اختار نوع الخدمة</Text>
               <View style={styles.mapActions}>
