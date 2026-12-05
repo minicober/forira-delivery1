@@ -2,13 +2,18 @@
   "expo": {
     "name": "FORIRA",
     "slug": "forira-delivery",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
+    "icon": "./assets/icon.png",
     "android": {
       "package": "com.forira.delivery",
-      "versionCode": 1
+      "versionCode": 2,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#102E43"
+      }
     },
     "extra": {
       "eas": {}
