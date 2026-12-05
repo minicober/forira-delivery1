@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { WebView } from 'react-native-webview';
+import * as Location from 'expo-location';
 import { supabase, isSupabaseConfigured } from './src/lib/supabase';
 import type { Session } from '@supabase/supabase-js';
 
 const NAVY = '#102E43';
 const ORANGE = '#FF7417';
+const MAP_HTML = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;margin:0;background:#eaf1f4}.hint{position:absolute;z-index:1000;top:10px;left:10px;right:10px;background:#102e43;color:white;padding:10px;border-radius:12px;text-align:center;font-size:13px}</style></head><body><div id="map"></div><div class="hint">اضغط على الخريطة لتحديد النقطة المختارة</div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>const map=L.map('map').setView([31.2001,29.9187],12);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);let pickup=null,dropoff=null;function pin(p,color,label){return L.circleMarker([p.lat,p.lng],{radius:9,color:'#fff',weight:3,fillColor:color,fillOpacity:1}).bindTooltip(label)}map.on('click',e=>window.ReactNativeWebView.postMessage(JSON.stringify({type:'mapTap',lat:+e.latlng.lat.toFixed(6),lng:+e.latlng.lng.toFixed(6)})));window.setPins=(a,b)=>{if(pickup)map.removeLayer(pickup);if(dropoff)map.removeLayer(dropoff);pickup=a?pin(a,'#16a36a','استلام').addTo(map):null;dropoff=b?pin(b,'#ff7417','تسليم').addTo(map):null;if(a&&b)map.fitBounds(L.featureGroup([pickup,dropoff]).getBounds().pad(.25));else if(a||b)map.setView([(a||b).lat,(a||b).lng],15)};window.centerOn=(lat,lng)=>map.setView([lat,lng],16);</script></body></html>`;
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -16,6 +19,11 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [pickup, setPickup] = useState('');
   const [dropoff, setDropoff] = useState('');
+  const [pickupPoint, setPickupPoint] = useState<{lat:number;lng:number}|null>(null);
+  const [dropoffPoint, setDropoffPoint] = useState<{lat:number;lng:number}|null>(null);
+  const [mapTarget, setMapTarget] = useState<'pickup'|'dropoff'>('pickup');
+  const [locationBusy, setLocationBusy] = useState(false);
+  const mapRef = React.useRef<WebView>(null);
   const [details, setDetails] = useState('');
   const [orderBusy, setOrderBusy] = useState(false);
   const [userRole, setUserRole] = useState<string | null>(null);
@@ -68,6 +76,10 @@ export default function App() {
       setAdminLoading(false);
     }
   }
+
+  useEffect(() => {
+    mapRef.current?.injectJavaScript(`window.setPins(${pickupPoint?JSON.stringify(pickupPoint):'null'},${dropoffPoint?JSON.stringify(dropoffPoint):'null'}); true;`);
+  }, [pickupPoint,dropoffPoint]);
 
   useEffect(() => {
     if (userRole === 'admin') loadAdminDrivers();
@@ -124,6 +136,27 @@ export default function App() {
     } finally { setAuthBusy(false); }
   }
 
+  function handleMapMessage(event: any) {
+    try { const m=JSON.parse(event.nativeEvent.data); if(m.type!=='mapTap') return;
+      const p={lat:Number(m.lat),lng:Number(m.lng)};
+      if(!Number.isFinite(p.lat)||!Number.isFinite(p.lng)) return;
+      if(mapTarget==='pickup') setPickupPoint(p); else setDropoffPoint(p);
+    } catch {}
+  }
+  async function useCurrentLocation() {
+    setLocationBusy(true);
+    try {
+      const permission=await Location.requestForegroundPermissionsAsync();
+      if(!permission.granted){Alert.alert('إذن الموقع مطلوب','اسمح للتطبيق باستخدام موقعك أو حدد المكان يدوياً.');return;}
+      const pos=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced});
+      const p={lat:pos.coords.latitude,lng:pos.coords.longitude};
+      if(p.lat<30.9||p.lat>31.4||p.lng<29.7||p.lng>30.2){Alert.alert('خارج نطاق الخدمة','الموقع الحالي خارج نطاق التوصيل داخل الإسكندرية.');return;}
+      setMapTarget('pickup');setPickupPoint(p);
+      mapRef.current?.injectJavaScript(`window.centerOn(${p.lat},${p.lng}); true;`);
+    } catch {Alert.alert('تعذر تحديد موقعك','تأكد من تشغيل خدمة الموقع وحاول مرة أخرى.');}
+    finally {setLocationBusy(false);}
+  }
+
   async function handleSignOut() {
     if (!supabase) return;
     const { error } = await supabase.auth.signOut();
@@ -135,6 +168,7 @@ export default function App() {
       Alert.alert('سجّل الدخول أولاً', 'لازم تكون مسجل دخولك عشان تبعت طلب.');
       return;
     }
+    if (!pickupPoint || !dropoffPoint) { Alert.alert('حدد النقطتين على الخريطة', 'اختار مكان الاستلام ومكان التسليم بالضغط على الخريطة أولاً.'); return; }
     if (!pickup.trim() || !dropoff.trim()) {
       Alert.alert('بيانات ناقصة', 'اكتب عنوان الاستلام وعنوان التسليم بالتفصيل.');
       return;
@@ -146,6 +180,8 @@ export default function App() {
           pickup_address: pickup.trim(),
           dropoff_address: dropoff.trim(),
           package_description: details.trim(),
+          pickup_lat: pickupPoint.lat, pickup_lng: pickupPoint.lng,
+          dropoff_lat: dropoffPoint.lat, dropoff_lng: dropoffPoint.lng,
         },
       });
       if (error) throw error;
@@ -153,8 +189,8 @@ export default function App() {
       const distance = Number(data.order.distance_km).toFixed(2);
       const fee = Number(data.order.delivery_fee).toFixed(0);
       Alert.alert('تم إرسال طلبك بنجاح', `المسافة: ${distance} كم\\nسعر التوصيل: ${fee} جنيه\\nالدفع عند الاستلام نقدًا.`);
-      setPickup('');
-      setDropoff('');
+      setPickup(''); setDropoff(''); setPickupPoint(null); setDropoffPoint(null);
+      mapRef.current?.injectJavaScript('window.setPins(null,null); true;');
       setDetails('');
     } catch (error) {
       Alert.alert('تعذر إرسال الطلب', error instanceof Error ? error.message : 'راجع العناوين وحاول مرة أخرى.');
@@ -246,15 +282,17 @@ export default function App() {
               <View style={styles.card}>
                 <Text style={styles.eyebrow}>طلب توصيل جديد</Text>
               <Text style={styles.title}>هنوصل إيه وفين؟</Text>
-              <View style={styles.addressBlock}>
-                <View style={styles.pinColumn}><View style={styles.greenDot}/><View style={styles.pinLine}/><View style={styles.orangeDot}/></View>
-                <View style={styles.addressFields}>
-                  <Text style={styles.label}>عنوان الاستلام</Text>
-                  <TextInput value={pickup} onChangeText={setPickup} placeholder="المنطقة، الشارع، رقم العقار أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
-                  <Text style={styles.label}>عنوان التسليم</Text>
-                  <TextInput value={dropoff} onChangeText={setDropoff} placeholder="المنطقة، الشارع، رقم العقار أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
-                </View>
+              <Text style={styles.mapIntro}>حدد مكان الاستلام والتسليم على الخريطة</Text>
+              <View style={styles.mapActions}>
+                <Pressable onPress={()=>setMapTarget('pickup')} style={[styles.mapChoice,mapTarget==='pickup'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='pickup'&&styles.mapChoiceTextActive]}>📍 الاستلام {pickupPoint?'✓':''}</Text></Pressable>
+                <Pressable onPress={()=>setMapTarget('dropoff')} style={[styles.mapChoice,mapTarget==='dropoff'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='dropoff'&&styles.mapChoiceTextActive]}>🏁 التسليم {dropoffPoint?'✓':''}</Text></Pressable>
               </View>
+              <View style={styles.mapFrame}><WebView ref={mapRef} originWhitelist={['*']} source={{html:MAP_HTML}} onMessage={handleMapMessage} javaScriptEnabled domStorageEnabled /></View>
+              <Pressable onPress={useCurrentLocation} disabled={locationBusy} style={styles.locationButton}><Text style={styles.locationButtonText}>{locationBusy?'جاري تحديد موقعك...':'◎ استخدم موقعي الحالي كنقطة استلام'}</Text></Pressable>
+              <Text style={styles.label}>وصف مكان الاستلام</Text>
+              <TextInput value={pickup} onChangeText={setPickup} placeholder="اسم المنطقة والشارع أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
+              <Text style={styles.label}>وصف مكان التسليم</Text>
+              <TextInput value={dropoff} onChangeText={setDropoff} placeholder="اسم المنطقة والشارع أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
               <Text style={styles.label}>تفاصيل إضافية (اختياري)</Text>
               <TextInput value={details} onChangeText={setDetails} placeholder="قولنا أي معلومة تساعد الكابتن" placeholderTextColor="#98A5AC" style={[styles.input, styles.multiline]} multiline textAlign="right" />
               <View style={styles.priceCard}><View><Text style={styles.priceCaption}>سعر التوصيل</Text><Text style={styles.price}>يُحسب حسب المسافة</Text></View><Text style={styles.priceIcon}>💰</Text></View>
@@ -298,6 +336,7 @@ const styles = StyleSheet.create({
   label:{fontSize:13,fontWeight:'800',color:'#354D5B',textAlign:'right',marginBottom:7,marginTop:12},
   input:{borderWidth:1,borderColor:'#E0E8EC',borderRadius:14,padding:13,fontSize:14,color:'#18313D',backgroundColor:'#FAFCFD'},
   multiline:{minHeight:76,textAlignVertical:'top'},
+  mapIntro:{fontSize:14,fontWeight:'900',color:NAVY,textAlign:'right',marginBottom:10},mapActions:{flexDirection:'row',gap:9,marginBottom:10},mapChoice:{flex:1,padding:12,borderRadius:12,backgroundColor:'#EEF3F6',alignItems:'center'},mapChoiceActive:{backgroundColor:NAVY},mapChoiceText:{fontSize:13,fontWeight:'800',color:NAVY},mapChoiceTextActive:{color:'#FFFFFF'},mapFrame:{height:300,borderRadius:16,overflow:'hidden',borderWidth:1,borderColor:'#DCE6EB'},locationButton:{alignSelf:'stretch',padding:12,backgroundColor:'#EAF5EF',borderRadius:12,marginTop:9,alignItems:'center'},locationButtonText:{color:'#167348',fontWeight:'900',fontSize:13},
   button:{backgroundColor:ORANGE,borderRadius:15,padding:16,alignItems:'center',marginTop:18,elevation:2},
   disabled:{opacity:0.45},
   buttonText:{color:'#FFFFFF',fontSize:16,fontWeight:'900'},
