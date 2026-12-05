@@ -33,6 +33,7 @@ export default function App() {
   const [reviewBusy, setReviewBusy] = useState(false);
   const [activeOrder, setActiveOrder] = useState<any>(null);
   const [captainContact, setCaptainContact] = useState<any>(null);
+  const [cancelBusy, setCancelBusy] = useState(false);
 
   useEffect(() => {
     if (!supabase) { setAuthReady(true); return; }
@@ -199,6 +200,31 @@ export default function App() {
     if (error) Alert.alert('تعذر تسجيل الخروج', error.message);
   }
 
+  async function cancelPendingOrder() {
+    if (!supabase || !activeOrder?.id || activeOrder.status !== 'pending' || cancelBusy) return;
+    Alert.alert('إلغاء الرحلة', 'هل أنت متأكد من إلغاء الطلب؟', [
+      { text: 'رجوع', style: 'cancel' },
+      { text: 'إلغاء الرحلة', style: 'destructive', onPress: async () => {
+        setCancelBusy(true);
+        try {
+          const { data, error } = await supabase.rpc('forira_cancel_pending_order', { p_order_id: activeOrder.id });
+          if (error) throw error;
+          if (data !== true) {
+            Alert.alert('لم يتم الإلغاء', 'قد يكون كابتن قبل الطلب بالفعل. حدّث الحالة وحاول مرة أخرى.');
+            return;
+          }
+          setActiveOrder((old: any) => old ? { ...old, status: 'cancelled' } : old);
+          setCaptainContact(null);
+          Alert.alert('تم إلغاء الرحلة', 'تم إلغاء الطلب بنجاح قبل قبول الكابتن.');
+        } catch (error) {
+          Alert.alert('تعذر إلغاء الرحلة', error instanceof Error ? error.message : 'حاول مرة أخرى.');
+        } finally {
+          setCancelBusy(false);
+        }
+      }}
+    ]);
+  }
+
   async function submit() {
     if (!supabase || !session) {
       Alert.alert('سجّل الدخول أولاً', 'لازم تكون مسجل دخولك عشان تبعت طلب.');
@@ -324,6 +350,7 @@ export default function App() {
                   <Text style={styles.mapIntro}>الحالة: {activeOrder.status === 'pending' ? 'في انتظار قبول كابتن' : activeOrder.status === 'accepted' ? 'الكابتن قبل الطلب' : 'تم استلام الطلب وجارٍ التوصيل'}</Text>
                   {!!captainContact?.phone && <Text style={styles.mapIntro}>هاتف الكابتن: {captainContact.phone}</Text>}
                   {!captainContact?.phone && activeOrder.status === 'pending' && <Text style={styles.mapIntro}>سيظهر رقم الكابتن بعد قبول الطلب.</Text>}
+                  {activeOrder.status === 'pending' && <Pressable disabled={cancelBusy} onPress={cancelPendingOrder} style={[styles.cancelOrderButton, cancelBusy && styles.disabled]}><Text style={styles.cancelOrderText}>{cancelBusy ? 'جاري إلغاء الرحلة...' : 'إلغاء الرحلة'}</Text></Pressable>}
                 </View>}
                 <Text style={styles.eyebrow}>طلب جديد من FORIRA</Text>
               <Text style={styles.title}>اختار نوع الخدمة</Text>
@@ -390,6 +417,7 @@ const styles = StyleSheet.create({
   multiline:{minHeight:76,textAlignVertical:'top'},
   mapIntro:{fontSize:14,fontWeight:'900',color:NAVY,textAlign:'right',marginBottom:10},mapActions:{flexDirection:'row',gap:9,marginBottom:10},mapChoice:{flex:1,padding:12,borderRadius:12,backgroundColor:'#EEF3F6',alignItems:'center'},mapChoiceActive:{backgroundColor:NAVY},mapChoiceText:{fontSize:13,fontWeight:'800',color:NAVY},mapChoiceTextActive:{color:'#FFFFFF'},mapFrame:{height:780,borderRadius:18,overflow:'hidden',borderWidth:1,borderColor:'#C9D8E0'},pickupAuto:{backgroundColor:'#EAF5EF',borderRadius:12,padding:12,marginTop:10},pickupAutoTitle:{fontSize:13,fontWeight:'900',color:'#167348',textAlign:'right'},pickupAutoText:{fontSize:12,color:'#355B48',textAlign:'right',marginTop:5},locationButton:{alignSelf:'stretch',padding:12,backgroundColor:'#EAF5EF',borderRadius:12,marginTop:9,alignItems:'center'},locationButtonText:{color:'#167348',fontWeight:'900',fontSize:13},
   button:{backgroundColor:ORANGE,borderRadius:15,padding:16,alignItems:'center',marginTop:18,elevation:2},
+  cancelOrderButton:{backgroundColor:'#FFF0F0',borderWidth:1,borderColor:'#E7A4A4',borderRadius:13,padding:13,alignItems:'center',marginTop:12},cancelOrderText:{color:'#B42318',fontSize:14,fontWeight:'900'},
   disabled:{opacity:0.45},
   buttonText:{color:'#FFFFFF',fontSize:16,fontWeight:'900'},
   switchButton:{padding:14,alignItems:'center'},
