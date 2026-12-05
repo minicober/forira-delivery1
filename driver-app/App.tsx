@@ -54,11 +54,11 @@ export default function App() {
     try {
       const [{ data: assigned, error: assignedError }, { data: available, error: availableError }] = await Promise.all([
         supabase.from('delivery_orders')
-          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, package_description, distance_km, delivery_fee, status, created_at')
+          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, created_at')
           .eq('driver_id', session.user.id).in('status', ['accepted', 'picked_up'])
           .order('created_at', { ascending: false }),
         supabase.from('delivery_orders')
-          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, package_description, distance_km, delivery_fee, status, created_at')
+          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, created_at')
           .eq('status', 'pending').is('driver_id', null)
           .order('created_at', { ascending: true })
       ]);
@@ -204,9 +204,9 @@ export default function App() {
       <View style={s.nextCard}>
         <View style={s.ordersHeader}><Text style={s.nextTitle}>طلبات متاحة للاستلام</Text><Pressable onPress={loadAssignedOrders} disabled={ordersLoading} style={s.refreshButton}><Text style={s.refreshText}>{ordersLoading?'جاري التحديث…':'تحديث ↻'}</Text></Pressable></View>
         {profile.verification_status !== 'approved' ? <Text style={s.nextText}>طلبات التوصيل هتظهر بعد اعتماد حسابك من الإدارة.</Text> : !profile.is_available ? <Text style={s.nextText}>أنت مش متاح حاليًا لاستقبال طلب جديد. سلّم الطلب الحالي أولًا أو اطلب من الإدارة تفعيلك.</Text> : availableOrders.length === 0 ? <Text style={s.nextText}>لا توجد طلبات متاحة حاليًا. اضغط تحديث لاحقًا.</Text> : availableOrders.map(order => <View key={order.id} style={s.orderItem}>
-          <Text style={s.orderStatus}>طلب توصيل جديد</Text>
+          <Text style={s.orderStatus}>{order.order_type === 'passenger' ? 'مشوار توصيل شخص — راكب واحد' : 'طلب توصيل جديد'}</Text>
           <Text style={s.orderLine}>من: {order.pickup_address}</Text><Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
-          <Text style={s.orderLine}>المحتويات: {order.package_description || 'طرد'}</Text>
+          <Text style={s.orderLine}>{order.order_type === 'passenger' ? 'نوع الرحلة: راكب واحد مع الكابتن' : 'المحتويات: ' + (order.package_description || 'طرد')}</Text>
           <OrderMap order={order} />
           <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
           <Pressable disabled={busy} onPress={()=>claimOrder(order.id)} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>قبول الطلب</Text></Pressable>
@@ -215,7 +215,7 @@ export default function App() {
       <View style={s.nextCard}>
         <Text style={s.nextTitle}>طلباتك المسندة</Text>
         {orders.length === 0 ? <Text style={s.nextText}>لا توجد طلبات قيد التنفيذ حاليًا.</Text> : orders.map(order => <View key={order.id} style={s.orderItem}>
-          <Text style={s.orderStatus}>{order.status === 'picked_up' ? 'تم استلام الشحنة' : 'تم إسناد الطلب إليك'}</Text>
+          <Text style={s.orderStatus}>{order.order_type === 'passenger' ? (order.status === 'picked_up' ? 'الراكب مع الكابتن الآن' : 'تم إسناد مشوار راكب إليك') : (order.status === 'picked_up' ? 'تم استلام الشحنة' : 'تم إسناد الطلب إليك')}</Text>
           <Text style={s.orderLine}>من: {order.pickup_address}</Text><Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
           <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
           <OrderMap order={order} />
