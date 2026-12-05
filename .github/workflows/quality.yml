@@ -22,6 +22,8 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies
+        working-directory: driver-app
         run: npm install
       - name: Run TypeScript check
+        working-directory: driver-app
         run: npm run typecheck
