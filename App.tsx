@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { supabase, isSupabaseConfigured } from './src/lib/supabase';
+import { registerForiraPush } from './src/lib/push';
 import type { Session } from '@supabase/supabase-js';
 
 const NAVY = '#142B3B';
@@ -61,6 +62,11 @@ export default function App() {
   const [captainContact, setCaptainContact] = useState<any>(null);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [mapExpanded, setMapExpanded] = useState(false);
+
+  useEffect(() => {
+    if (!supabase || !session) return;
+    registerForiraPush(supabase, session.user.id, 'customer').catch(error => console.warn('FORIRA push registration failed:', error));
+  }, [session]);
 
   useEffect(() => {
     if (!supabase) { setAuthReady(true); return; }
@@ -356,6 +362,7 @@ export default function App() {
       });
       if (error) throw error;
       if (!data?.order?.id) throw new Error(data?.error || 'لم يتم تأكيد إنشاء الطلب.');
+      await supabase.functions.invoke('forira-notify', { body: { order_id: data.order.id, event: 'new_order' } }).catch(() => {});
       previousOrderStatus.current = data.order.status || 'pending';
       setActiveOrder({ id: data.order.id, status: data.order.status || 'pending', order_type: orderType });
       const distance = Number(data.order.distance_km).toFixed(2);
