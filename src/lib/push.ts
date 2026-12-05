@@ -1,5 +1,4 @@
 import * as Notifications from 'expo-notifications';
-import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -15,7 +14,6 @@ Notifications.setNotificationHandler({
 });
 
 export async function registerForiraPush(supabase: SupabaseClient, userId: string, appRole: 'customer' | 'captain') {
-  if (!Device.isDevice) return;
   const projectId = Constants.easConfig?.projectId || Constants.expoConfig?.extra?.eas?.projectId;
   if (!projectId) {
     console.warn('FORIRA push: missing EAS projectId');
