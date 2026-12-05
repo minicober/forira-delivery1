@@ -137,6 +137,18 @@ export default function App() {
     } finally { setAuthBusy(false); }
   }
 
+  async function forgotPassword() {
+    if (!supabase) return Alert.alert('قاعدة البيانات غير مربوطة', 'تعذر الاتصال بقاعدة البيانات.');
+    if (!email.trim()) return Alert.alert('اكتب البريد الإلكتروني', 'اكتب البريد المسجل في حسابك أولاً.');
+    setAuthBusy(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
+      if (error) throw error;
+      Alert.alert('تم إرسال رابط الاستعادة', 'راجع بريدك الإلكتروني واتبع رابط إعادة تعيين كلمة المرور.');
+    } catch (error) { Alert.alert('تعذر إرسال الرابط', error instanceof Error ? error.message : 'حاول مرة أخرى.'); }
+    finally { setAuthBusy(false); }
+  }
+
   function handleMapMessage(event: any) {
     try { const m=JSON.parse(event.nativeEvent.data); if(m.type!=='mapTap') return;
       const p={lat:Number(m.lat),lng:Number(m.lng)};
@@ -233,6 +245,7 @@ export default function App() {
             <Pressable disabled={authBusy || !isSupabaseConfigured} onPress={handleAuth} style={[styles.button, (authBusy || !isSupabaseConfigured) && styles.disabled]}>
               <Text style={styles.buttonText}>{authBusy ? 'جاري التنفيذ...' : isSignUp ? 'إنشاء حساب' : 'دخول إلى حسابي'}</Text>
             </Pressable>
+            {!isSignUp && <Pressable disabled={authBusy || !isSupabaseConfigured} onPress={forgotPassword} style={styles.switchButton}><Text style={styles.switchText}>نسيت كلمة المرور؟</Text></Pressable>}
             <Pressable onPress={() => setIsSignUp(!isSignUp)} style={styles.switchButton}>
               <Text style={styles.switchText}>{isSignUp ? 'عندي حساب بالفعل — تسجيل الدخول' : 'لسه جديد؟ أنشئ حسابك'}</Text>
             </Pressable>
