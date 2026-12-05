@@ -34,6 +34,7 @@ export default function App() {
   const [orders, setOrders] = useState<any[]>([]);
   const [availableOrders, setAvailableOrders] = useState<any[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
+  const [orderContacts, setOrderContacts] = useState<Record<string, any>>({});
 
   useEffect(() => {
     if (!supabase) { setReady(true); return; }
@@ -66,6 +67,12 @@ export default function App() {
       if (availableError) throw availableError;
       setOrders(assigned || []);
       setAvailableOrders(available || []);
+      const contacts: Record<string, any> = {};
+      for (const order of assigned || []) {
+        const { data: contact } = await supabase.rpc('forira_get_order_contact', { p_order_id: order.id });
+        if (contact) contacts[order.id] = contact;
+      }
+      setOrderContacts(contacts);
     } catch (e) {
       Alert.alert('تعذر تحميل الطلبات', e instanceof Error ? e.message : 'حاول مرة أخرى');
     } finally { setOrdersLoading(false); }
@@ -230,6 +237,7 @@ export default function App() {
         {orders.length === 0 ? <Text style={s.nextText}>لا توجد طلبات قيد التنفيذ حاليًا.</Text> : orders.map(order => <View key={order.id} style={s.orderItem}>
           <Text style={s.orderStatus}>{order.order_type === 'passenger' ? (order.status === 'picked_up' ? 'الراكب مع الكابتن الآن' : 'تم إسناد مشوار راكب إليك') : (order.status === 'picked_up' ? 'تم استلام الشحنة' : 'تم إسناد الطلب إليك')}</Text>
           <Text style={s.orderLine}>من: {order.pickup_address}</Text><Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
+          {!!orderContacts[order.id]?.phone && <Text style={s.orderLine}>هاتف العميل: {orderContacts[order.id].phone}</Text>}
           <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
           <OrderMap order={order} />
           {order.status === 'accepted' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'picked_up')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>تأكيد استلام الشحنة</Text></Pressable> : <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'delivered')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>تأكيد التسليم</Text></Pressable>}
