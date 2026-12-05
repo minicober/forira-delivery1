@@ -1,26 +1,40 @@
--- Allow a customer to cancel only their own order while it is still pending.
--- The UPDATE predicate makes cancellation atomic with captain acceptance.
+-- Allow customers to cancel only their own pending orders.
+-- The invoker function and narrow RLS policy keep authorization in Postgres.
 begin;
+
+grant update (status) on table public.delivery_orders to authenticated;
+
+drop policy if exists "customers_cancel_own_pending_orders" on public.delivery_orders;
+create policy "customers_cancel_own_pending_orders"
+on public.delivery_orders
+for update
+to authenticated
+using (
+  customer_id = (select auth.uid())
+  and status = 'pending'
+)
+with check (
+  customer_id = (select auth.uid())
+  and status = 'cancelled'
+);
 
 create or replace function public.forira_cancel_pending_order(p_order_id uuid)
 returns boolean
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
-  v_user_id uuid;
   v_updated integer;
 begin
-  v_user_id := auth.uid();
-  if v_user_id is null then
+  if (select auth.uid()) is null then
     raise exception 'Authentication required';
   end if;
 
   update public.delivery_orders
      set status = 'cancelled'
    where id = p_order_id
-     and customer_id = v_user_id
+     and customer_id = (select auth.uid())
      and status = 'pending';
 
   get diagnostics v_updated = row_count;
