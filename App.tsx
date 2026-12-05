@@ -21,6 +21,11 @@ export default function App() {
   const [dropoff, setDropoff] = useState('');
   const [pickupPoint, setPickupPoint] = useState<{lat:number;lng:number}|null>(null);
   const [dropoffPoint, setDropoffPoint] = useState<{lat:number;lng:number}|null>(null);
+  const [pickupSuggestions, setPickupSuggestions] = useState<any[]>([]);
+  const [dropoffSuggestions, setDropoffSuggestions] = useState<any[]>([]);
+  const [suggestionBusy, setSuggestionBusy] = useState<'pickup'|'dropoff'|null>(null);
+  const [activeAddressField, setActiveAddressField] = useState<'pickup'|'dropoff'|null>(null);
+  const [showMap, setShowMap] = useState(false);
   const [mapTarget, setMapTarget] = useState<'pickup'|'dropoff'>('pickup');
   const [locationBusy, setLocationBusy] = useState(false);
   const mapRef = React.useRef<WebView>(null);
@@ -75,6 +80,43 @@ export default function App() {
     // Determine pickup automatically after the customer enters the ordering screen.
     useCurrentLocation();
   }, [session, userRole]);
+
+  useEffect(() => {
+    if (!supabase || !session || pickupPoint || pickup.trim().length < 3) { setPickupSuggestions([]); return; }
+    const query = pickup.trim();
+    const timer = setTimeout(async () => {
+      setSuggestionBusy('pickup');
+      try {
+        const { data, error } = await supabase.functions.invoke('address-suggest', { body: { query } });
+        if (!error) setPickupSuggestions(data?.suggestions || []);
+      } catch { setPickupSuggestions([]); }
+      finally { setSuggestionBusy(old => old === 'pickup' ? null : old); }
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [pickup, pickupPoint, session]);
+
+  useEffect(() => {
+    if (!supabase || !session || dropoffPoint || dropoff.trim().length < 3) { setDropoffSuggestions([]); return; }
+    const query = dropoff.trim();
+    const timer = setTimeout(async () => {
+      setSuggestionBusy('dropoff');
+      try {
+        const { data, error } = await supabase.functions.invoke('address-suggest', { body: { query } });
+        if (!error) setDropoffSuggestions(data?.suggestions || []);
+      } catch { setDropoffSuggestions([]); }
+      finally { setSuggestionBusy(old => old === 'dropoff' ? null : old); }
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [dropoff, dropoffPoint, session]);
+
+  function chooseAddress(kind:'pickup'|'dropoff', item:any) {
+    const point = { lat:Number(item.lat), lng:Number(item.lng) };
+    if (!Number.isFinite(point.lat) || !Number.isFinite(point.lng)) return;
+    if (kind === 'pickup') { setPickup(item.label); setPickupPoint(point); setPickupSuggestions([]); }
+    else { setDropoff(item.label); setDropoffPoint(point); setDropoffSuggestions([]); }
+    setActiveAddressField(null);
+    setQuote(null);
+  }
 
   async function loadAdminDrivers() {
     if (!supabase || userRole !== 'admin') return;
@@ -241,7 +283,7 @@ export default function App() {
 
   async function calculateQuote() {
     if (!supabase || !session) { Alert.alert('سجّل الدخول أولاً', 'لازم تكون مسجل دخولك لحساب السعر.'); return; }
-    if (!pickupPoint || !dropoffPoint || !pickup.trim() || !dropoff.trim()) { Alert.alert('حدد العنوانين', 'اختار نقطة الاستلام والتسليم واكتب وصف العنوانين قبل حساب السعر.'); return; }
+    if (!pickupPoint || !dropoffPoint || !pickup.trim() || !dropoff.trim()) { Alert.alert('اختار العنوانين', 'اكتب العنوانين واختار كل عنوان من الاقتراحات أو حدده من الخريطة.'); return; }
     setQuoteBusy(true);
     try {
       const { data, error } = await supabase.functions.invoke('create-order', { body: {
@@ -262,7 +304,7 @@ export default function App() {
       Alert.alert('سجّل الدخول أولاً', 'لازم تكون مسجل دخولك عشان تبعت طلب.');
       return;
     }
-    if (!pickupPoint) { Alert.alert('حدد مكان الاستلام', 'استخدم موقعك الحالي أو اختار نقطة الاستلام على الخريطة.'); return; }
+    if (!pickupPoint || !dropoffPoint) { Alert.alert('اختار العنوانين', 'لازم تحدد مكان الاستلام والتسليم من الاقتراحات أو الخريطة.'); return; }
     if (!pickup.trim() || !dropoff.trim()) {
       Alert.alert('بيانات ناقصة', 'اكتب عنوان الاستلام وعنوان التسليم بالتفصيل.');
       return;
@@ -286,7 +328,7 @@ export default function App() {
       const distance = Number(data.order.distance_km).toFixed(2);
       const fee = Number(data.order.delivery_fee).toFixed(0);
       Alert.alert('تم إرسال طلبك بنجاح', `المسافة: ${distance} كم\\nسعر التوصيل: ${fee} جنيه\\nالدفع عند الاستلام نقدًا.`);
-      setPickup(''); setDropoff(''); setPickupPoint(null); setDropoffPoint(null); setMapTarget('pickup'); setQuote(null);
+      setPickup(''); setDropoff(''); setPickupPoint(null); setDropoffPoint(null); setPickupSuggestions([]); setDropoffSuggestions([]); setMapTarget('pickup'); setQuote(null); setShowMap(false);
       mapRef.current?.injectJavaScript('window.setPins(null,null); true;');
       setDetails(''); setOrderType('package');
     } catch (error) {
@@ -385,7 +427,8 @@ export default function App() {
                 <Pressable onPress={()=>{setOrderType('passenger');setQuote(null);}} style={[styles.mapChoice,orderType==='passenger'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,orderType==='passenger'&&styles.mapChoiceTextActive]}>مشوار أفراد</Text></Pressable>
               </View>
               <Text style={styles.mapIntro}>{orderType==='passenger'?'مشوار لشخص واحد مع الكابتن على الموتوسيكل.':'هنوصل طلبك من مكان الاستلام إلى عنوان التسليم.'}</Text>
-              <Text style={styles.mapIntro}>حدد نقطة الاستلام والوصول على الخريطة</Text>
+              {showMap && <>
+              <Text style={styles.mapIntro}>اختار الاستلام أو التسليم ثم اضغط على المكان على الخريطة</Text>
               <View style={styles.mapActions}>
                 <Pressable onPress={()=>setMapTarget('pickup')} style={[styles.mapChoice,mapTarget==='pickup'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='pickup'&&styles.mapChoiceTextActive]}>📍 الاستلام {pickupPoint?'✓':''}</Text></Pressable>
                 <Pressable onPress={()=>setMapTarget('dropoff')} style={[styles.mapChoice,mapTarget==='dropoff'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='dropoff'&&styles.mapChoiceTextActive]}>🏁 التسليم {dropoffPoint?'✓':''}</Text></Pressable>
@@ -404,13 +447,25 @@ export default function App() {
                   <Text style={styles.fullMapHint}>اضغط على الخريطة لتحديد النقطة المختارة بالأعلى</Text>
                 </SafeAreaView>
               </Modal>
+              </>}
               <Pressable onPress={useCurrentLocation} disabled={locationBusy} style={styles.locationButton}><Text style={styles.locationButtonText}>{locationBusy?'جاري تحديد موقعك...':'◎ تحديد موقعي الحالي تلقائيًا للاستلام'}</Text></Pressable>
-              <View style={styles.pickupAuto}>
-                <Text style={styles.pickupAutoTitle}>مكان الاستلام</Text>
-                <Text style={styles.pickupAutoText}>{pickup || 'اضغط تحديد موقعي الحالي وسيتم تحديد الاستلام تلقائيًا'}</Text>
+              <Text style={styles.routeCaption}>اكتب العنوان واختره من القائمة المقترحة</Text>
+              <View style={styles.addressFieldBlock}>
+                <Text style={styles.label}>من — مكان الاستلام</Text>
+                <TextInput value={pickup} onFocus={()=>setActiveAddressField('pickup')} onChangeText={value=>{setPickup(value);setPickupPoint(null);setQuote(null);}} placeholder="مثال: سموحة، شارع فوزي معاذ" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
+                {activeAddressField==='pickup' && pickup.length>=3 && pickupSuggestions.length>0 && <View style={styles.suggestionList}>{pickupSuggestions.map((item,i)=><Pressable key={'p'+i} onPress={()=>chooseAddress('pickup',item)} style={styles.suggestionItem}><Text style={styles.suggestionPin}>●</Text><Text style={styles.suggestionText}>{item.label}</Text></Pressable>)}</View>}
+                {suggestionBusy==='pickup' && <Text style={styles.suggestionHint}>جاري البحث عن العنوان...</Text>}
+                {!!pickupPoint && <Text style={styles.selectedAddress}>✓ تم تحديد مكان الاستلام</Text>}
               </View>
-              <Text style={styles.label}>وصف مكان التسليم (اكتب العنوان أو اختار نقطة على الخريطة)</Text>
-              <TextInput value={dropoff} onChangeText={value=>{setDropoff(value);setQuote(null);}} placeholder="اسم المنطقة والشارع أو علامة مميزة" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
+              <View style={styles.addressFieldBlock}>
+                <Text style={styles.label}>إلى — مكان التسليم</Text>
+                <TextInput value={dropoff} onFocus={()=>setActiveAddressField('dropoff')} onChangeText={value=>{setDropoff(value);setDropoffPoint(null);setQuote(null);}} placeholder="مثال: محطة الرمل، شارع صفية زغلول" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
+                {activeAddressField==='dropoff' && dropoff.length>=3 && dropoffSuggestions.length>0 && <View style={styles.suggestionList}>{dropoffSuggestions.map((item,i)=><Pressable key={'d'+i} onPress={()=>chooseAddress('dropoff',item)} style={styles.suggestionItem}><Text style={styles.suggestionPin}>●</Text><Text style={styles.suggestionText}>{item.label}</Text></Pressable>)}</View>}
+                {suggestionBusy==='dropoff' && <Text style={styles.suggestionHint}>جاري البحث عن العنوان...</Text>}
+                {!!dropoffPoint && <Text style={styles.selectedAddress}>✓ تم تحديد مكان التسليم</Text>}
+              </View>
+              <Pressable onPress={useCurrentLocation} disabled={locationBusy} style={styles.locationButton}><Text style={styles.locationButtonText}>{locationBusy?'جاري تحديد موقعك...':'◎ استخدم موقعي الحالي للاستلام'}</Text></Pressable>
+              <Pressable onPress={()=>setShowMap(v=>!v)} style={styles.expandMapButton}><Text style={styles.expandMapText}>{showMap?'إخفاء الخريطة':'أو اختار مكان الاستلام والتسليم من الخريطة'}</Text></Pressable>
               {orderType==='package' && <><Text style={styles.label}>تفاصيل الطلب (اختياري)</Text>
               <TextInput value={details} onChangeText={setDetails} placeholder="قولنا محتويات الطلب أو أي معلومة للكابتن" placeholderTextColor="#98A5AC" style={[styles.input, styles.multiline]} multiline textAlign="right" /></>}
               <View style={styles.priceCard}><View><Text style={styles.priceCaption}>التكلفة الفعلية حسب الطريق</Text><Text style={styles.price}>{quote && quote.order_type === orderType ? `${Number(quote.delivery_fee).toFixed(0)} جنيه` : 'احسب السعر أولاً'}</Text>{quote && quote.order_type === orderType && <Text style={styles.quoteDistance}>المسافة: {Number(quote.distance_km).toFixed(2)} كم</Text>}</View><Text style={styles.priceIcon}>💰</Text></View>
@@ -491,6 +546,14 @@ const styles = StyleSheet.create({
   addressFields:{flex:1},
   priceCard:{backgroundColor:'#FFF5ED',borderRadius:16,padding:14,marginTop:18,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
   priceCaption:{fontSize:11,color:'#91664C',fontWeight:'700'},
+  routeCaption:{fontSize:13,color:'#647985',fontWeight:'700',textAlign:'right',marginBottom:8},
+  addressFieldBlock:{marginBottom:9},
+  suggestionList:{backgroundColor:'#FFFFFF',borderWidth:1,borderColor:'#DCE6EB',borderRadius:13,marginTop:5,overflow:'hidden'},
+  suggestionItem:{flexDirection:'row',alignItems:'center',padding:13,borderBottomWidth:1,borderBottomColor:'#EEF2F4',gap:9},
+  suggestionPin:{color:ORANGE,fontSize:12},
+  suggestionText:{flex:1,color:NAVY,fontSize:13,fontWeight:'700',textAlign:'right'},
+  suggestionHint:{color:'#71838D',fontSize:11,textAlign:'right',marginTop:5},
+  selectedAddress:{color:'#168451',fontSize:11,fontWeight:'800',textAlign:'right',marginTop:6},
   quoteDistance:{fontSize:12,color:'#526873',fontWeight:'800',marginTop:5},
   quoteButton:{backgroundColor:'#EAF1F5',borderRadius:14,padding:15,alignItems:'center',marginTop:12,borderWidth:1,borderColor:'#DCE6EB'},
   quoteButtonText:{color:NAVY,fontSize:14,fontWeight:'900'},
