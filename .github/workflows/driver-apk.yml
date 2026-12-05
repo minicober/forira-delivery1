@@ -43,6 +43,9 @@ jobs:
 
       - name: Build captain APK with embedded JavaScript bundle
         working-directory: driver-app/android
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://skwlowiveaklsvhuvfjx.supabase.co
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_J3mwao-2VwayHLjyXe0ong_HxuGQYGd
         run: ./gradlew assembleRelease --no-daemon
 
       - name: Upload captain APK artifact
