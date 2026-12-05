@@ -7,8 +7,8 @@ import { StatusBar } from 'expo-status-bar';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './src/lib/supabase';
 
-const NAVY = '#102E43';
-const ORANGE = '#FF7417';
+const NAVY = '#142B3B';
+const ORANGE = '#FF6B4A';
 function OrderMap({ order }: { order: any }) {
   const [expanded, setExpanded] = useState(false);
   const pickupLat = Number(order.pickup_lat);
