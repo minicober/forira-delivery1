@@ -88,7 +88,7 @@ export default function App() {
       const [{ data: assigned, error: assignedError }, { data: available, error: availableError }] = await Promise.all([
         supabase.from('delivery_orders')
           .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, created_at')
-          .eq('driver_id', session.user.id).in('status', ['accepted', 'picked_up'])
+          .eq('driver_id', session.user.id).in('status', ['accepted', 'arrived_pickup', 'picked_up', 'arrived_dropoff'])
           .order('created_at', { ascending: false }),
         supabase.from('delivery_orders')
           .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, created_at')
@@ -311,12 +311,12 @@ export default function App() {
       <View style={s.nextCard}>
         <Text style={s.nextTitle}>طلباتك المسندة</Text>
         {orders.length === 0 ? <Text style={s.nextText}>لا توجد طلبات قيد التنفيذ حاليًا.</Text> : orders.map(order => <View key={order.id} style={s.orderItem}>
-          <Text style={s.orderStatus}>{order.order_type === 'passenger' ? (order.status === 'picked_up' ? 'الراكب مع الكابتن الآن' : 'تم إسناد مشوار راكب إليك') : (order.status === 'picked_up' ? 'تم استلام الشحنة' : 'تم إسناد الطلب إليك')}</Text>
+          <Text style={s.orderStatus}>{order.order_type === 'passenger' ? (order.status === 'picked_up' || order.status === 'arrived_dropoff' ? 'الراكب مع الكابتن الآن' : order.status === 'arrived_pickup' ? 'وصلت إلى الراكب' : 'تم إسناد مشوار راكب إليك') : (order.status === 'picked_up' || order.status === 'arrived_dropoff' ? 'تم استلام الشحنة' : order.status === 'arrived_pickup' ? 'وصلت إلى مكان الاستلام' : 'تم إسناد الطلب إليك')}</Text>
           <Text style={s.orderLine}>من: {order.pickup_address}</Text><Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
           {!!orderContacts[order.id]?.phone && <Text style={s.orderLine}>هاتف العميل: {orderContacts[order.id].phone}</Text>}
           <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
           <OrderMap order={order} />
-          {order.status === 'accepted' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'picked_up')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>تأكيد استلام الشحنة</Text></Pressable> : <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'delivered')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>تأكيد التسليم</Text></Pressable>}
+          {order.status === 'accepted' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_pickup')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة الاستلام</Text></Pressable> : order.status === 'arrived_pickup' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'picked_up')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{order.order_type === 'passenger' ? 'تأكيد ركوب العميل' : 'تأكيد استلام الطلب'}</Text></Pressable> : order.status === 'picked_up' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_dropoff')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة التسليم</Text></Pressable> : <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'delivered')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>تأكيد إتمام الرحلة</Text></Pressable>}
         </View>)}
       </View>
       <View style={s.toolsTitle}><Text style={s.toolsTitleText}>بيانات الكابتن</Text></View>
