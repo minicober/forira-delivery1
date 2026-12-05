@@ -1,11 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import { WebView } from 'react-native-webview';
 import { StatusBar } from 'expo-status-bar';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './src/lib/supabase';
 
 const NAVY = '#102E43';
 const ORANGE = '#FF7417';
+function OrderMap({ order }: { order: any }) {
+  const pickupLat = Number(order.pickup_lat);
+  const pickupLng = Number(order.pickup_lng);
+  const dropoffLat = Number(order.dropoff_lat);
+  const dropoffLng = Number(order.dropoff_lng);
+  const valid = [pickupLat, pickupLng, dropoffLat, dropoffLng].every(Number.isFinite) && Math.abs(pickupLat) <= 90 && Math.abs(dropoffLat) <= 90 && Math.abs(pickupLng) <= 180 && Math.abs(dropoffLng) <= 180 && (pickupLat !== 0 || pickupLng !== 0) && (dropoffLat !== 0 || dropoffLng !== 0);
+  if (!valid) return <View style={s.mapMissing}><Text style={s.mapMissingText}>موقع الاستلام أو التسليم غير متوفر لهذا الطلب</Text></View>;
+  const html = '<!doctype html><html lang="ar"><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;padding:0;background:#eef3f5}.leaflet-control-attribution{font-size:9px!important}</style></head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>const map=L.map("map",{zoomControl:true,scrollWheelZoom:false}).setView([' + pickupLat + ',' + pickupLng + '],13);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);const a=L.circleMarker([' + pickupLat + ',' + pickupLng + '],{radius:9,color:"#fff",weight:3,fillColor:"#16a34a",fillOpacity:1}).addTo(map).bindTooltip("الاستلام",{permanent:true,direction:"top"});const b=L.circleMarker([' + dropoffLat + ',' + dropoffLng + '],{radius:9,color:"#fff",weight:3,fillColor:"#f97316",fillOpacity:1}).addTo(map).bindTooltip("التسليم",{permanent:true,direction:"top"});map.fitBounds(L.latLngBounds([a.getLatLng(),b.getLatLng()]).pad(0.22));</script></body></html>';
+  return <View style={s.mapWrap}><Text style={s.mapHeading}>خريطة الاستلام والتسليم</Text><WebView originWhitelist={['*']} source={{ html }} javaScriptEnabled domStorageEnabled scrollEnabled={false} style={s.mapWeb} /></View>;
+}
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -43,11 +54,11 @@ export default function App() {
     try {
       const [{ data: assigned, error: assignedError }, { data: available, error: availableError }] = await Promise.all([
         supabase.from('delivery_orders')
-          .select('id, pickup_address, dropoff_address, package_description, distance_km, delivery_fee, status, created_at')
+          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, package_description, distance_km, delivery_fee, status, created_at')
           .eq('driver_id', session.user.id).in('status', ['accepted', 'picked_up'])
           .order('created_at', { ascending: false }),
         supabase.from('delivery_orders')
-          .select('id, pickup_address, dropoff_address, package_description, distance_km, delivery_fee, status, created_at')
+          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, package_description, distance_km, delivery_fee, status, created_at')
           .eq('status', 'pending').is('driver_id', null)
           .order('created_at', { ascending: true })
       ]);
@@ -196,6 +207,7 @@ export default function App() {
           <Text style={s.orderStatus}>طلب توصيل جديد</Text>
           <Text style={s.orderLine}>من: {order.pickup_address}</Text><Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
           <Text style={s.orderLine}>المحتويات: {order.package_description || 'طرد'}</Text>
+          <OrderMap order={order} />
           <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
           <Pressable disabled={busy} onPress={()=>claimOrder(order.id)} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>قبول الطلب</Text></Pressable>
         </View>)}
@@ -206,6 +218,7 @@ export default function App() {
           <Text style={s.orderStatus}>{order.status === 'picked_up' ? 'تم استلام الشحنة' : 'تم إسناد الطلب إليك'}</Text>
           <Text style={s.orderLine}>من: {order.pickup_address}</Text><Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
           <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
+          <OrderMap order={order} />
           {order.status === 'accepted' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'picked_up')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>تأكيد استلام الشحنة</Text></Pressable> : <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'delivered')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>تأكيد التسليم</Text></Pressable>}
         </View>)}
       </View>
@@ -228,6 +241,7 @@ const s=StyleSheet.create({
  ordersHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
  refreshButton:{backgroundColor:'#FFF3EA',paddingHorizontal:11,paddingVertical:7,borderRadius:12},refreshText:{fontSize:12,color:ORANGE,fontWeight:'900'},
  orderItem:{borderTopWidth:1,borderTopColor:'#E8EEF1',paddingTop:12,marginTop:12},
+ mapWrap:{marginTop:12,borderRadius:14,overflow:'hidden',borderWidth:1,borderColor:'#DCE5E9',backgroundColor:'#fff'},mapHeading:{fontSize:13,fontWeight:'900',color:NAVY,textAlign:'right',padding:10},mapWeb:{height:230,width:'100%'},mapMissing:{marginTop:10,padding:12,backgroundColor:'#FFF3EA',borderRadius:12},mapMissingText:{fontSize:12,color:'#91664C',textAlign:'right',fontWeight:'800'},
  orderStatus:{fontSize:14,fontWeight:'900',color:ORANGE,textAlign:'right',marginBottom:6},
  orderLine:{fontSize:13,color:'#354D5B',textAlign:'right',lineHeight:21},
  orderMeta:{fontSize:12,color:'#687B85',textAlign:'right',marginTop:5,fontWeight:'800'},
