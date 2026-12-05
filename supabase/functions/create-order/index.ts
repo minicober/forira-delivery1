@@ -131,6 +131,10 @@ Deno.serve(async (req: Request) => {
     const calculated = Number(pricing.base_fee) + distanceKm * pricePerKm;
     const deliveryFee = Math.max(Number(pricing.minimum_fee), Math.ceil(calculated));
 
+    if (body.quote_only === true) {
+      return json(200, { quote: { distance_km: distanceKm, delivery_fee: deliveryFee, order_type: orderType, currency: "EGP" } });
+    }
+
     const { data: order, error: insertError } = await supabase
       .from("delivery_orders")
       .insert({
