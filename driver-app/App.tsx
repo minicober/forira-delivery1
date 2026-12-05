@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Audio } from 'expo-av';
+import * as Location from 'expo-location';
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { StatusBar } from 'expo-status-bar';
@@ -142,6 +143,29 @@ export default function App() {
     return () => clearInterval(timer);
   }, [session, profile?.verification_status, profile?.is_available]);
 
+  useEffect(() => {
+    if (!session || profile?.verification_status !== 'approved' || !profile?.is_available || !supabase) return;
+    let active = true;
+    let subscription: any = null;
+    const start = async () => {
+      try {
+        const permission = await Location.requestForegroundPermissionsAsync();
+        if (!permission.granted) { if (active) Alert.alert('إذن الموقع مطلوب', 'فعّل إذن الموقع ليظهر موقعك للعميل أثناء الرحلة.'); return; }
+        const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        const save = async (coords: any) => {
+          if (!active || !supabase) return;
+          const lat = coords.latitude, lng = coords.longitude;
+          if (lat < 30.9 || lat > 31.4 || lng < 29.7 || lng > 30.2) return;
+          await supabase.from('driver_profiles').update({ current_lat: lat, current_lng: lng, location_updated_at: new Date().toISOString() }).eq('user_id', session.user.id);
+        };
+        await save(current.coords);
+        subscription = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, timeInterval: 15000, distanceInterval: 40 }, (pos: any) => { void save(pos.coords); });
+      } catch { if (active) Alert.alert('تعذر تحديد الموقع', 'تأكد من تشغيل GPS والسماح للتطبيق باستخدام الموقع.'); }
+    };
+    void start();
+    return () => { active = false; if (subscription) subscription.remove(); };
+  }, [session, profile?.verification_status, profile?.is_available]);
+
   async function auth() {
     if (!supabase) return Alert.alert('الإعداد ناقص', 'اتصال قاعدة البيانات غير مضبوط في نسخة الكابتن.');
     if (!email.trim() || password.length < 6) return Alert.alert('راجع البيانات', 'اكتب البريد وكلمة مرور 6 أحرف على الأقل.');
@@ -195,6 +219,13 @@ export default function App() {
     if (!supabase) return;
     setBusy(true);
     try {
+      if (next) {
+        const permission = await Location.requestForegroundPermissionsAsync();
+        if (!permission.granted) throw new Error('اسمح للتطبيق باستخدام الموقع لتفعيل استقبال الطلبات.');
+        const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        const lat = current.coords.latitude, lng = current.coords.longitude;
+        if (lat < 30.9 || lat > 31.4 || lng < 29.7 || lng > 30.2) throw new Error('موقعك خارج نطاق خدمة FORIRA داخل الإسكندرية.');
+      }
       const { error } = await supabase.rpc('forira_set_driver_availability', { p_available: next });
       if (error) throw error;
       const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type').eq('user_id', session!.user.id).maybeSingle();
