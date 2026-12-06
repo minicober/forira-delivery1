@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Audio } from 'expo-av';
 import * as Location from 'expo-location';
-import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal, Image } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { StatusBar } from 'expo-status-bar';
 import type { Session } from '@supabase/supabase-js';
@@ -94,7 +95,7 @@ export default function App() {
 
   useEffect(() => {
     if (!session || !supabase) { setProfile(null); return; }
-    supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type')
+    supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type, avatar_url')
       .eq('user_id', session.user.id).maybeSingle().then(({ data }) => setProfile(data));
   }, [session]);
 
@@ -144,7 +145,7 @@ export default function App() {
       Alert.alert('تم قبول الطلب', 'الطلب أصبح مسندًا إليك.');
       await supabase.functions.invoke('forira-notify', { body: { order_id: orderId, event: 'accepted' } }).catch(() => {});
       await loadAssignedOrders();
-      const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type').eq('user_id', session!.user.id).maybeSingle();
+      const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type, avatar_url').eq('user_id', session!.user.id).maybeSingle();
       setProfile(data);
     } catch (e) { Alert.alert('تعذر قبول الطلب', e instanceof Error ? e.message : 'قد يكون كابتن آخر قبله. حدّث القائمة.'); }
     finally { setBusy(false); }
@@ -159,7 +160,7 @@ export default function App() {
       await supabase.functions.invoke('forira-notify', { body: { order_id: orderId, event: nextStatus } }).catch(() => {});
       Alert.alert('تم تحديث الطلب', nextStatus === 'arrived_pickup' ? 'تم تسجيل وصولك إلى نقطة الاستلام.' : nextStatus === 'picked_up' ? 'تم تأكيد استلام الطلب أو ركوب العميل.' : nextStatus === 'arrived_dropoff' ? 'تم تسجيل وصولك إلى نقطة التسليم.' : 'تم إتمام الرحلة بنجاح.');
       await loadAssignedOrders();
-      const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type').eq('user_id', session!.user.id).maybeSingle();
+      const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type, avatar_url').eq('user_id', session!.user.id).maybeSingle();
       setProfile(data);
     } catch (e) { console.error('FORIRA advanceOrder failed:', e); const err = e as any; const detail = err?.message || err?.details || err?.hint || err?.code || (typeof e === 'string' ? e : 'خطأ غير معروف من التطبيق'); Alert.alert('تعذر تحديث الطلب', String(detail)); }
     finally { setBusy(false); }
@@ -241,7 +242,7 @@ export default function App() {
         driver_type: driverType, verification_status: 'pending', is_available: false
       });
       if (error) throw error;
-      const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type').eq('user_id', session.user.id).maybeSingle();
+      const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type, avatar_url').eq('user_id', session.user.id).maybeSingle();
       setProfile(data);
       Alert.alert('تم إرسال بياناتك', 'حسابك الآن تحت المراجعة، ولن تظهر لك طلبات قبل اعتماد الإدارة.');
     } catch (e) { Alert.alert('لم يتم حفظ البيانات', e instanceof Error ? e.message : 'حاول مرة أخرى'); }
@@ -261,12 +262,56 @@ export default function App() {
       }
       const { error } = await supabase.rpc('forira_set_driver_availability', { p_available: next });
       if (error) throw error;
-      const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type').eq('user_id', session!.user.id).maybeSingle();
+      const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type, avatar_url').eq('user_id', session!.user.id).maybeSingle();
       setProfile(data);
       await loadAssignedOrders();
       Alert.alert('تم تحديث الحالة', next ? 'أنت الآن متاح لاستقبال الطلبات.' : 'تم إيقاف استقبال الطلبات.');
     } catch (e) { Alert.alert('تعذر تغيير الحالة', e instanceof Error ? e.message : 'حاول مرة أخرى'); }
     finally { setBusy(false); }
+  }
+
+
+  async function changeDriverPhoto() {
+    if (!supabase || !session) return;
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) throw new Error('اسمح للتطبيق بالوصول إلى الصور لاختيار صورة الكابتن.');
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1,1], quality: 0.82 });
+      if (result.canceled || !result.assets?.[0]?.uri) return;
+      setBusy(true);
+      const response = await fetch(result.assets[0].uri);
+      const blob = await response.blob();
+      const path = session.user.id + '/avatar-' + Date.now() + '.jpg';
+      const { error: uploadError } = await supabase.storage.from('forira-driver-photos').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+      if (uploadError) throw uploadError;
+      const { data } = supabase.storage.from('forira-driver-photos').getPublicUrl(path);
+      const { error } = await supabase.from('driver_profiles').update({ avatar_url: data.publicUrl }).eq('user_id', session.user.id);
+      if (error) throw error;
+      const { data: fresh } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type, avatar_url').eq('user_id', session.user.id).maybeSingle();
+      setProfile(fresh);
+      Alert.alert('تم تحديث الصورة', 'صورتك ستظهر للعميل عند قبول الرحلة.');
+    } catch (e) { Alert.alert('تعذر تحديث الصورة', e instanceof Error ? e.message : 'حاول مرة أخرى.'); }
+    finally { setBusy(false); }
+  }
+
+  async function cancelAssignedOrder(orderId: string) {
+    if (!supabase || busy) return;
+    Alert.alert('إلغاء الرحلة', 'تقدر تلغي قبل استلام الشحنة أو ركوب الراكب فقط. هل تريد الإلغاء؟', [
+      { text: 'رجوع', style: 'cancel' },
+      { text: 'تأكيد الإلغاء', style: 'destructive', onPress: async () => {
+        setBusy(true);
+        try {
+          const { error } = await supabase.rpc('forira_cancel_driver_order', { p_order_id: orderId });
+          if (error) throw error;
+          await supabase.functions.invoke('forira-notify', { body: { order_id: orderId, event: 'cancelled' } }).catch(() => {});
+          Alert.alert('تم إلغاء الرحلة', 'تم إلغاء إسناد الطلب وإتاحة حسابك لاستقبال طلب آخر.');
+          await loadAssignedOrders();
+          const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type, avatar_url').eq('user_id', session!.user.id).maybeSingle();
+          setProfile(data);
+        } catch (e) { Alert.alert('تعذر إلغاء الرحلة', e instanceof Error ? e.message : 'حاول مرة أخرى.'); }
+        finally { setBusy(false); }
+      }}
+    ]);
   }
 
   async function logout() {
@@ -305,7 +350,7 @@ export default function App() {
     </View> : <View>
       <View style={s.welcome}>
         <View style={s.welcomeTop}><View style={s.brandMini}><Text style={s.brandMiniText}>FORIRA</Text><Text style={s.brandMiniCaption}>تطبيق الكابتن</Text></View><Text style={s.scooter}>🛵</Text></View>
-        <Text style={s.welcomeTitle}>أهلاً يا {profile.full_name || 'كابتن فوريرا'} 👋</Text>
+        <View style={{flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:12,marginTop:18}}>{profile.avatar_url ? <Image source={{uri:profile.avatar_url}} style={{width:64,height:64,borderRadius:32,borderWidth:2,borderColor:'#fff'}} /> : <View style={{width:64,height:64,borderRadius:32,backgroundColor:'#31566B',alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:28}}>👤</Text></View>}<View style={{flex:1}}><Text style={s.welcomeTitle}>أهلاً يا {profile.full_name || 'كابتن فوريرا'} 👋</Text><Pressable onPress={changeDriverPhoto} disabled={busy}><Text style={{color:'#FFD4B8',textAlign:'right',fontWeight:'900',marginTop:6}}>📷 تغيير صورة الكابتن</Text></Pressable></View></View>
         <Text style={s.welcomeSub}>جاهز تبدأ مشوارك مع فوريرا؟</Text>
         <View style={s.cityPill}><Text style={s.cityText}>📍 الإسكندرية</Text></View>
       </View>
@@ -335,7 +380,7 @@ export default function App() {
           {!!orderContacts[order.id]?.phone && <Text style={s.orderLine}>هاتف العميل: {orderContacts[order.id].phone}</Text>}
           <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
           <OrderMap order={order} />
-          {order.status === 'accepted' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_pickup')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة الاستلام</Text></Pressable> : order.status === 'arrived_pickup' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'picked_up')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{order.order_type === 'passenger' ? 'تأكيد ركوب العميل' : 'تأكيد استلام الطلب'}</Text></Pressable> : order.status === 'picked_up' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_dropoff')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة التسليم</Text></Pressable> : <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'delivered')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>تأكيد إتمام الرحلة</Text></Pressable>}
+          {(order.status === 'accepted' || order.status === 'arrived_pickup') && <Pressable disabled={busy} onPress={()=>cancelAssignedOrder(order.id)} style={[s.outline,busy&&s.dim]}><Text style={{color:'#B42318',fontWeight:'900'}}>إلغاء الرحلة</Text></Pressable>}{order.status === 'accepted' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_pickup')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة الاستلام</Text></Pressable> : order.status === 'arrived_pickup' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'picked_up')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{order.order_type === 'passenger' ? 'تأكيد ركوب العميل' : 'تأكيد استلام الطلب'}</Text></Pressable> : order.status === 'picked_up' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_dropoff')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة التسليم</Text></Pressable> : <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'delivered')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>تأكيد إتمام الرحلة</Text></Pressable>}
         </View>)}
       </View>
       <View style={s.toolsTitle}><Text style={s.toolsTitleText}>بيانات الكابتن</Text></View>
