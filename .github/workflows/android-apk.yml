@@ -9,7 +9,6 @@ on:
       - "assets/customer-icon.svg"
       - "scripts/generate-customer-icon.js"
       - "package.json"
-      - "package.json"
       - "src/**"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
