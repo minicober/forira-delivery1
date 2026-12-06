@@ -265,21 +265,42 @@ export default function App() {
 
   async function auth() {
     if (!supabase) return Alert.alert('الإعداد ناقص', 'اتصال قاعدة البيانات غير مضبوط في نسخة الكابتن.');
-    if (!email.trim() || password.length < 6) return Alert.alert('راجع البيانات', 'اكتب البريد وكلمة مرور 6 أحرف على الأقل.');
+    const identifier = email.trim();
+    if (!identifier || password.length < 6) return Alert.alert('راجع البيانات', signup ? 'اكتب البريد الإلكتروني وكلمة مرور 6 أحرف على الأقل.' : 'اكتب البريد الإلكتروني أو رقم الموبايل وكلمة المرور.');
     setBusy(true);
     try {
       if (signup) {
-        const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
-        if (error) throw error;
+        if (!identifier.includes('@')) throw new Error('إنشاء الحساب لأول مرة يحتاج بريدًا إلكترونيًا صحيحًا. بعد التسجيل يمكنك الدخول برقم الموبايل.');
+        const { data, error } = await supabase.auth.signUp({ email: identifier, password });
+        if (error) {
+          if (error.message.toLowerCase().includes('rate limit')) throw new Error('تم إرسال رسائل كثيرة مؤخرًا. انتظر قليلًا ثم حاول مرة أخرى، أو استخدم حسابك الحالي.');
+          throw error;
+        }
         if (data.session) setSession(data.session);
-        else Alert.alert('تأكيد البريد', 'افتح رسالة التأكيد ثم ارجع وسجّل الدخول.');
-      } else {
-        const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-        if (error) throw error;
+        else Alert.alert('تأكيد البريد', 'افتح رسالة التأكيد المرسلة إلى بريدك الإلكتروني، ثم ارجع وسجّل الدخول. يمكنك بعد ذلك استخدام رقم الموبايل وكلمة المرور.');
+      } else if (identifier.includes('@')) {
+        const { data, error } = await supabase.auth.signInWithPassword({ email: identifier, password });
+        if (error) {
+          if (error.message === 'Email not confirmed') throw new Error('البريد الإلكتروني غير مؤكد. افتح رسالة التأكيد أولًا.');
+          if (error.message.toLowerCase().includes('invalid login credentials')) throw new Error('البريد أو كلمة المرور غير صحيحة. راجع البيانات وحاول مرة أخرى.');
+          throw error;
+        }
         setSession(data.session);
+      } else {
+        const { data, error } = await supabase.functions.invoke('captain-phone-login', { body: { phone: identifier, password } });
+        if (error) throw new Error('تعذر الاتصال بخدمة تسجيل الدخول. تأكد من الإنترنت وحاول مرة أخرى.');
+        if (!data?.access_token || !data?.refresh_token) throw new Error(data?.error || 'رقم الموبايل أو كلمة المرور غير صحيحة.');
+        const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
+          access_token: data.access_token,
+          refresh_token: data.refresh_token
+        });
+        if (sessionError) throw sessionError;
+        setSession(sessionData.session);
       }
-    } catch (e) { Alert.alert('تعذر الدخول', e instanceof Error ? e.message : 'حاول مرة أخرى'); }
-    finally { setBusy(false); }
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'حاول مرة أخرى.';
+      Alert.alert(signup ? 'تعذر إنشاء الحساب' : 'تعذر الدخول', message);
+    } finally { setBusy(false); }
   }
 
   async function forgotPassword() {
@@ -411,7 +432,7 @@ export default function App() {
 
     {!session ? <View style={s.card}>
       <Text style={s.eyebrow}>منصة الكباتن</Text><Text style={s.heading}>{signup ? 'انضم لفريق فوريرا' : 'أهلاً بعودتك يا كابتن'}</Text>
-      <Text style={s.label}>البريد الإلكتروني</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="name@example.com" placeholderTextColor="#98A5AC" style={s.input}/>
+      <Text style={s.label}>{signup ? 'البريد الإلكتروني' : 'البريد الإلكتروني أو رقم الموبايل'}</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType={signup ? 'email-address' : 'default'} placeholder={signup ? 'name@example.com' : 'name@example.com أو 01xxxxxxxxx'} placeholderTextColor="#98A5AC" style={s.input}/>
       <Text style={s.label}>كلمة المرور</Text><TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="6 أحرف على الأقل" placeholderTextColor="#98A5AC" style={s.input}/>
       <Pressable disabled={busy} onPress={auth} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{busy?'جاري التنفيذ…':signup?'إنشاء حساب كابتن':'تسجيل الدخول'}</Text></Pressable>
       {!signup && <Pressable disabled={busy} onPress={forgotPassword} style={s.link}><Text style={s.linkText}>نسيت كلمة المرور؟</Text></Pressable>}
