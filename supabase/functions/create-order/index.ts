@@ -127,12 +127,15 @@ Deno.serve(async (req: Request) => {
     }
 
     const distanceKm = Math.round((meters / 1000) * 100) / 100;
+    // Passenger meter tariff: 15 EGP flag-fall + 5 EGP per routed kilometer.
+    // Package delivery continues to use the existing database pricing settings.
+    const baseFare = orderType === "passenger" ? 15 : Number(pricing.base_fee);
     const pricePerKm = orderType === "passenger" ? 5 : Number(pricing.price_per_km);
-    const calculated = Number(pricing.base_fee) + distanceKm * pricePerKm;
+    const calculated = baseFare + distanceKm * pricePerKm;
     const deliveryFee = Math.max(Number(pricing.minimum_fee), Math.ceil(calculated));
 
     if (body.quote_only === true) {
-      return json(200, { quote: { distance_km: distanceKm, delivery_fee: deliveryFee, order_type: orderType, currency: "EGP" } });
+      return json(200, { quote: { distance_km: distanceKm, delivery_fee: deliveryFee, order_type: orderType, base_fare: baseFare, price_per_km: pricePerKm, currency: "EGP" } });
     }
 
     const { data: order, error: insertError } = await supabase
