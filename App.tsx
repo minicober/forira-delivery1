@@ -453,7 +453,7 @@ export default function App() {
               </View>
             ) : (
               <View style={styles.card}>
-                {activeOrder && activeOrder.status !== 'delivered' && activeOrder.status !== 'cancelled' && <View style={styles.priceCard}>
+                {activeOrder && activeOrder.status !== 'delivered' && activeOrder.status !== 'cancelled' && <View style={styles.orderStatusCard}>
                   <Text style={styles.title}>متابعة آخر طلب</Text>
                   <Text style={styles.mapIntro}>الحالة: {activeOrder.status === 'pending' ? 'في انتظار قبول كابتن' : activeOrder.status === 'accepted' ? 'الكابتن قبل الطلب' : activeOrder.status === 'arrived_pickup' ? 'الكابتن وصل لمكان الاستلام' : activeOrder.status === 'picked_up' ? 'تم الاستلام وفي الطريق للتسليم' : activeOrder.status === 'arrived_dropoff' ? 'الكابتن وصل لمكان التسليم' : 'تم إتمام الرحلة'}</Text>
                   {!!captainContact?.phone && <Text style={styles.mapIntro}>هاتف الكابتن: {captainContact.phone}</Text>}
@@ -585,6 +585,7 @@ const styles = StyleSheet.create({
   orangeDot:{width:11,height:11,borderRadius:6,backgroundColor:ORANGE},
   addressFields:{flex:1},
   priceCard:{backgroundColor:'#FFF1EC',borderRadius:16,padding:14,marginTop:18,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
+  orderStatusCard:{backgroundColor:'#FFF1EC',borderRadius:16,padding:16,marginTop:18,marginBottom:18,flexDirection:'column',alignItems:'stretch',width:'100%',borderWidth:1,borderColor:'#FFD2C4'},
   priceCaption:{fontSize:11,color:'#91664C',fontWeight:'700'},
   routeCaption:{fontSize:13,color:'#647985',fontWeight:'700',textAlign:'right',marginBottom:8},
   addressFieldBlock:{marginBottom:9},
