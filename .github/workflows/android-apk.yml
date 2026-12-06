@@ -6,6 +6,9 @@ on:
     paths:
       - "App.tsx"
       - "app.json"
+      - "assets/customer-icon.svg"
+      - "scripts/generate-customer-icon.js"
+      - "package.json"
       - "package.json"
       - "src/**"
       - ".github/workflows/android-apk.yml"
@@ -35,7 +38,7 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Generate Android project
+      - name: Generate customer app icon\n        run: npm run generate:icon\n\n      - name: Generate Android project
         env:
           EXPO_PUBLIC_SUPABASE_URL: https://skwlowiveaklsvhuvfjx.supabase.co
           EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_J3mwao-2VwayHLjyXe0ong_HxuGQYGd
