@@ -300,18 +300,19 @@ export default function App() {
   }
 
   async function cancelAssignedOrder(orderId: string) {
-    if (!supabase || busy) return;
+    const client = supabase;
+    if (!client || busy) return;
     Alert.alert('إلغاء الرحلة', 'تقدر تلغي قبل استلام الشحنة أو ركوب الراكب فقط. هل تريد الإلغاء؟', [
       { text: 'رجوع', style: 'cancel' },
       { text: 'تأكيد الإلغاء', style: 'destructive', onPress: async () => {
         setBusy(true);
         try {
-          const { error } = await supabase.rpc('forira_cancel_driver_order', { p_order_id: orderId });
+          const { error } = await client.rpc('forira_cancel_driver_order', { p_order_id: orderId });
           if (error) throw error;
-          await supabase.functions.invoke('forira-notify', { body: { order_id: orderId, event: 'cancelled' } }).catch(() => {});
+          await client.functions.invoke('forira-notify', { body: { order_id: orderId, event: 'cancelled' } }).catch(() => {});
           Alert.alert('تم إلغاء الرحلة', 'تم إلغاء إسناد الطلب وإتاحة حسابك لاستقبال طلب آخر.');
           await loadAssignedOrders();
-          const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type, avatar_url').eq('user_id', session!.user.id).maybeSingle();
+          const { data } = await client.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type, avatar_url').eq('user_id', session!.user.id).maybeSingle();
           setProfile(data);
         } catch (e) { Alert.alert('تعذر إلغاء الرحلة', e instanceof Error ? e.message : 'حاول مرة أخرى.'); }
         finally { setBusy(false); }
