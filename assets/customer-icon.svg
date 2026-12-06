@@ -1,49 +1,47 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
 <defs>
- <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0B8DF0"/><stop offset=".55" stop-color="#0751B5"/><stop offset="1" stop-color="#061B4B"/></linearGradient>
- <linearGradient id="red" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FF594B"/><stop offset="1" stop-color="#D9142D"/></linearGradient>
- <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFE36B"/><stop offset="1" stop-color="#FF8A18"/></linearGradient>
- <clipPath id="clip"><rect width="1024" height="1024" rx="225"/></clipPath>
- <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#07152F"/><stop offset=".58" stop-color="#102B55"/><stop offset="1" stop-color="#050D20"/></linearGradient>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFF06A"/><stop offset=".48" stop-color="#FFC928"/><stop offset="1" stop-color="#E68B00"/></linearGradient>
+ <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#F9FCFF"/><stop offset="1" stop-color="#8CA5C4"/></linearGradient>
+ <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="24"/></filter>
+ <clipPath id="round"><rect width="1024" height="1024" rx="225"/></clipPath>
 </defs>
-<g clip-path="url(#clip)">
+<g clip-path="url(#round)">
  <rect width="1024" height="1024" fill="url(#bg)"/>
- <circle cx="805" cy="245" r="250" fill="#5AD5FF" opacity=".17"/>
- <path d="M0 665 Q250 520 470 650 T1024 600V1024H0Z" fill="#DDF3FF" opacity=".13"/>
- <path d="M0 775 Q250 650 470 760 T1024 700" fill="none" stroke="#D9F1FF" stroke-width="30" opacity=".8"/>
- <path d="M80 800h150m60-10h100m65-5h100" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round" opacity=".8"/>
- <g fill="#9AD8FF" opacity=".45"><path d="M60 430h100v170H60zM180 350h105v250H180zM305 430h80v170h-80zM780 400h90v200h-90zM890 330h85v270h-85z"/></g>
- <ellipse cx="495" cy="800" rx="355" ry="65" fill="#001338" opacity=".55" filter="url(#shadow)"/>
- <!-- location marker -->
- <path d="M755 112c-111 0-200 89-200 200 0 145 200 335 200 335s200-190 200-335c0-111-89-200-200-200z" fill="#071D4D" opacity=".35" transform="translate(0 18)"/>
- <path d="M755 105c-111 0-200 89-200 200 0 145 200 335 200 335s200-190 200-335c0-111-89-200-200-200z" fill="url(#red)" stroke="#FFB64A" stroke-width="13"/>
- <circle cx="755" cy="305" r="87" fill="#F8FCFF" stroke="#FFD8C8" stroke-width="12"/>
- <circle cx="755" cy="305" r="39" fill="#0874D8"/>
- <!-- scooter wheels -->
- <circle cx="285" cy="735" r="91" fill="#07152E" stroke="#E9F6FF" stroke-width="22"/>
- <circle cx="285" cy="735" r="35" fill="#8FC8F4"/>
- <circle cx="660" cy="735" r="91" fill="#07152E" stroke="#E9F6FF" stroke-width="22"/>
- <circle cx="660" cy="735" r="35" fill="#8FC8F4"/>
- <!-- scooter body -->
- <path d="M260 665 Q315 600 430 600h145q80 0 112 85l28 48H350q-80 0-90-68z" fill="url(#red)" stroke="#FFB64A" stroke-width="15"/>
- <path d="M455 612l95-145 120 15 65 188-95 20-90-95-55 90z" fill="#F7FAFF" stroke="#0A2B62" stroke-width="20" stroke-linejoin="round"/>
- <path d="M625 470l70-120 66 0 22 135" fill="none" stroke="#0A1B3A" stroke-width="24" stroke-linecap="round"/>
- <path d="M745 480l75 5" stroke="#FFE7A0" stroke-width="20" stroke-linecap="round"/>
- <path d="M745 480l75 5" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round"/>
- <path d="M350 660h-80l-30 75" fill="none" stroke="#E8F5FF" stroke-width="18" stroke-linecap="round"/>
- <!-- rider -->
- <path d="M405 480q10-110 115-125 80-12 130 55l-28 155-120 45-112-55z" fill="url(#red)" stroke="#7B102A" stroke-width="16"/>
- <path d="M470 420q60-65 130-10l90 95-62 65-110-75z" fill="#F04436"/>
- <path d="M480 555l130 5 62 120-115 45-112-95z" fill="#073C91" stroke="#061A45" stroke-width="15"/>
- <path d="M575 680l90 10 45 48-105 5z" fill="#F8FBFF" stroke="#0B2B5E" stroke-width="12"/>
- <!-- helmet -->
- <path d="M420 365q0-145 132-158 127-10 153 112l-22 100-170 28q-93-10-93-82z" fill="#FF342F" stroke="#8F1027" stroke-width="18"/>
- <path d="M574 250q95-8 120 70l-12 53-112 15-44-66q-5-48 48-72z" fill="#08224D" stroke="#B7E5FF" stroke-width="12"/>
- <!-- delivery box -->
- <path d="M235 485h185v150H235z" rx="18" fill="url(#red)" stroke="#FFE0B1" stroke-width="14"/>
- <path d="M282 535h90v48h-90z" fill="#FFFFFF" opacity=".95"/>
- <path d="M327 515l28 25-28 25-28-25z" fill="#FF9A28"/>
- <path d="M155 555h55m-55 42h55" stroke="#FFD05B" stroke-width="17" stroke-linecap="round"/>
-</g>
-<rect x="18" y="18" width="988" height="988" rx="220" fill="none" stroke="#BDEAFF" stroke-width="18"/>
-</svg>
+ <circle cx="770" cy="250" r="220" fill="#FFC928" opacity=".12" filter="url(#glow)"/>
+ <path d="M-40 735C210 540 360 930 610 710S900 555 1080 635" fill="none" stroke="#FFC928" stroke-width="20" opacity=".23"/>
+ <path d="M-20 790C210 600 360 990 630 765S920 630 1060 705" fill="none" stroke="#FFC928" stroke-width="7" opacity=".65"/>
+ <g transform="translate(0 5)">
+  <!-- wheels -->
+  <circle cx="260" cy="735" r="116" fill="#07101F" stroke="#E9F1FF" stroke-width="24"/>
+  <circle cx="260" cy="735" r="67" fill="#203C61" stroke="url(#gold)" stroke-width="16"/>
+  <circle cx="260" cy="735" r="19" fill="#F5F8FF"/>
+  <circle cx="735" cy="735" r="116" fill="#07101F" stroke="#E9F1FF" stroke-width="24"/>
+  <circle cx="735" cy="735" r="67" fill="#203C61" stroke="url(#gold)" stroke-width="16"/>
+  <circle cx="735" cy="735" r="19" fill="#F5F8FF"/>
+  <!-- chassis and body -->
+  <path d="M260 700L365 620Q420 574 515 590L630 626 735 700 645 745 365 745Z" fill="url(#gold)" stroke="#FFF2A8" stroke-width="17" stroke-linejoin="round"/>
+  <path d="M390 625L485 490Q520 445 590 475L690 585 630 675 500 650Z" fill="#F7FAFF" stroke="#10264B" stroke-width="23" stroke-linejoin="round"/>
+  <path d="M565 490L630 370 718 370 768 510" fill="none" stroke="#DCE8F7" stroke-width="28" stroke-linecap="round"/>
+  <path d="M705 385L825 395" stroke="#FFC928" stroke-width="22" stroke-linecap="round"/>
+  <path d="M740 500L845 530 790 585 690 560Z" fill="#FFC928" stroke="#10264B" stroke-width="18"/>
+  <path d="M330 700L390 770 505 770" fill="none" stroke="#E9F1FF" stroke-width="24" stroke-linecap="round"/>
+  <!-- rider -->
+  <path d="M390 475Q395 355 505 330Q615 310 680 405L640 550 520 600 410 550Z" fill="#FFC928" stroke="#E4A400" stroke-width="18"/>
+  <path d="M470 430Q545 365 625 430L700 515 630 585 520 515Z" fill="#152D50"/>
+  <path d="M500 555L630 555 690 690 565 730 455 650Z" fill="#0C1C36" stroke="#DDE9F7" stroke-width="18"/>
+  <!-- helmet -->
+  <path d="M395 370Q400 220 540 195Q685 185 720 320L700 405 525 438Q410 425 395 370Z" fill="url(#gold)" stroke="#FFF0A3" stroke-width="18"/>
+  <path d="M560 245Q665 235 695 320L680 375 555 390 510 325Q510 270 560 245Z" fill="#07152F" stroke="#EAF3FF" stroke-width="14"/>
+  <!-- delivery box -->
+  <rect x="135" y="465" width="230" height="190" rx="28" fill="url(#gold)" stroke="#FFF0A3" stroke-width="18"/>
+  <path d="M190 520H310V600H190Z" fill="#10264B" opacity=".92"/>
+  <path d="M250 530L290 560 250 590 210 560Z" fill="#FFC928"/>
+  <path d="M250 542V578M232 560H268" stroke="#10264B" stroke-width="12" stroke-linecap="round"/>
+ </g>
+ <!-- location pin -->
+ <path d="M820 80C725 80 650 155 650 250c0 125 170 275 170 275s170-150 170-275c0-95-75-170-170-170Z" fill="url(#gold)" stroke="#FFF2A8" stroke-width="15"/>
+ <circle cx="820" cy="250" r="67" fill="#10264B" stroke="#F9FCFF" stroke-width="15"/>
+ <circle cx="820" cy="250" r="25" fill="#FFC928"/>
+ <rect x="18" y="18" width="988" height="988" rx="220" fill="none" stroke="#FFC928" stroke-width="18"/>
+</g></svg>
