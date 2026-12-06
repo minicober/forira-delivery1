@@ -135,6 +135,7 @@ export default function App() {
         supabase.from('delivery_orders')
           .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, created_at')
           .eq('status', 'pending').is('driver_id', null)
+          .gte('created_at', new Date(Date.now() - 5 * 60 * 1000).toISOString())
           .order('created_at', { ascending: true })
       ]);
       if (assignedError) throw assignedError;
