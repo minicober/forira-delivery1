@@ -35,11 +35,11 @@ function OrderMap({ order, currentCoords }: { order: any; currentCoords: { latit
   const html = `<!doctype html><html lang="ar"><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;padding:0;background:#edf3f6}.leaflet-control-attribution{font-size:9px!important}.leaflet-tooltip{font-weight:800;border:0;border-radius:8px;box-shadow:0 2px 8px #0002}</style></head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
 const pickup=[${pickupLat},${pickupLng}],dropoff=[${dropoffLat},${dropoffLng}],origin=[${routeStartLat},${routeStartLng}],target=[${destinationLat},${destinationLng}];
 const map=L.map("map",{zoomControl:true,scrollWheelZoom:true}).setView(origin,14);
-L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{maxZoom:19,attribution:"© OpenStreetMap © CARTO"}).addTo(map);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap contributors",subdomains:["a","b","c"]}).addTo(map);
 const bounds=L.latLngBounds([]);
 L.circleMarker(pickup,{radius:10,color:"#fff",weight:3,fillColor:"#16a34a",fillOpacity:1}).addTo(map).bindTooltip("الاستلام",{permanent:true,direction:"top"});
 L.circleMarker(dropoff,{radius:10,color:"#fff",weight:3,fillColor:"#f97316",fillOpacity:1}).addTo(map).bindTooltip("التسليم",{permanent:true,direction:"top"});
-bounds.extend(pickup);bounds.extend(dropoff);
+bounds.extend(pickup);bounds.extend(dropoff);bounds.extend(origin);map.fitBounds(bounds.pad(.16));setTimeout(()=>map.invalidateSize(),350);
 ${hasCurrent && order.status !== 'pending' ? `L.circleMarker(origin,{radius:9,color:"#fff",weight:3,fillColor:"#2563eb",fillOpacity:1}).addTo(map).bindTooltip("موقعك الحالي",{permanent:true,direction:"bottom"});bounds.extend(origin);` : ''}
 fetch("https://router.project-osrm.org/route/v1/driving/"+origin[1]+","+origin[0]+";"+target[1]+","+target[0]+"?overview=full&geometries=geojson")
 .then(r=>{if(!r.ok)throw new Error("route");return r.json()})
