@@ -140,8 +140,14 @@ export default function App() {
       ]);
       if (assignedError) throw assignedError;
       if (availableError) throw availableError;
+      const { data: dismissedRows, error: dismissedError } = await supabase
+        .from('driver_order_dismissals')
+        .select('order_id')
+        .eq('driver_id', session.user.id);
+      if (dismissedError) throw dismissedError;
+      const dismissedIds = new Set((dismissedRows || []).map((row: any) => row.order_id));
       setOrders(assigned || []);
-      const freshAvailable = available || [];
+      const freshAvailable = (available || []).filter((item: any) => !dismissedIds.has(item.id));
       if (seenAvailableOrderIds.current === null) {
         seenAvailableOrderIds.current = new Set(freshAvailable.map((item: any) => item.id));
       } else {
@@ -159,6 +165,36 @@ export default function App() {
     } catch (e) {
       Alert.alert('تعذر تحميل الطلبات', e instanceof Error ? e.message : 'حاول مرة أخرى');
     } finally { setOrdersLoading(false); }
+  }
+
+  async function dismissOrder(orderId: string) {
+    if (!supabase || !session) return;
+    Alert.alert(
+      'استبعاد الطلب',
+      'هيختفي الطلب من عندك أنت فقط، ومش هيتلغى وهيفضل متاح لباقي الكباتن. متأكد؟',
+      [
+        { text: 'رجوع', style: 'cancel' },
+        {
+          text: 'استبعاد',
+          style: 'destructive',
+          onPress: async () => {
+            setBusy(true);
+            try {
+              const { error } = await supabase.from('driver_order_dismissals').insert({
+                driver_id: session.user.id,
+                order_id: orderId
+              });
+              if (error && error.code !== '23505') throw error;
+              setAvailableOrders(current => current.filter(item => item.id !== orderId));
+            } catch (e) {
+              Alert.alert('تعذر استبعاد الطلب', e instanceof Error ? e.message : 'حاول مرة أخرى');
+            } finally {
+              setBusy(false);
+            }
+          }
+        }
+      ]
+    );
   }
 
   async function claimOrder(orderId: string) {
@@ -412,6 +448,7 @@ export default function App() {
           <OrderMap order={order} currentCoords={currentCoords} />
           <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
           <Pressable disabled={busy} onPress={()=>claimOrder(order.id)} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>قبول الطلب</Text></Pressable>
+          <Pressable disabled={busy} onPress={()=>dismissOrder(order.id)} style={[s.outline,busy&&s.dim,{marginTop:9,borderColor:'#F2C9C2'}]}><Text style={{color:'#B42318',fontWeight:'900'}}>استبعاد الطلب من عندي</Text></Pressable>
         </View>)}
       </View>
       <View style={s.nextCard}>
