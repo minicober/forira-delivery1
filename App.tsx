@@ -20,6 +20,8 @@ export default function App() {
   const [authMethod, setAuthMethod] = useState<'email'|'phone'>('email');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [phoneOtp, setPhoneOtp] = useState('');
+  const [phoneOtpPending, setPhoneOtpPending] = useState(false);
   const [password, setPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [pickup, setPickup] = useState('');
@@ -297,11 +299,13 @@ export default function App() {
         if (data.session) {
           Alert.alert('تم إنشاء الحساب', 'حسابك جاهز للاستخدام.');
         } else {
-          Alert.alert(authMethod === 'email' ? 'تأكيد البريد الإلكتروني' : 'تأكيد رقم الموبايل',
-            authMethod === 'email'
-              ? 'تم إنشاء الحساب. افتح رسالة التأكيد ثم ارجع وسجّل الدخول.'
-              : 'تم إنشاء الحساب. أدخل كود التأكيد المرسل برسالة SMS من شاشة تأكيد الحساب في إعدادات Supabase ثم سجّل الدخول.');
-          setIsSignUp(false);
+          if (authMethod === 'phone') {
+            setPhoneOtpPending(true);
+            Alert.alert('تأكيد رقم الموبايل', 'أدخل كود التأكيد المكوّن من 6 أرقام الذي سيصلك برسالة SMS.');
+          } else {
+            Alert.alert('تأكيد البريد الإلكتروني', 'تم إنشاء الحساب. افتح رسالة التأكيد ثم ارجع وسجّل الدخول.');
+            setIsSignUp(false);
+          }
         }
       } else {
         const credentials = authMethod === 'email'
@@ -312,6 +316,26 @@ export default function App() {
       }
     } catch (error) {
       Alert.alert('تعذر إكمال العملية', error instanceof Error ? error.message : 'حاول مرة أخرى.');
+    } finally { setAuthBusy(false); }
+  }
+
+  async function verifyPhoneSignupOtp() {
+    if (!supabase || !phoneOtpPending) return;
+    const cleanPhone = normalizedEgyptianPhone(phone);
+    if (!/^\\+201[0125][0-9]{8}$/.test(cleanPhone) || !/^\\d{6}$/.test(phoneOtp.trim())) {
+      Alert.alert('راجع كود التأكيد', 'اكتب كود SMS المكوّن من 6 أرقام.');
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const { error } = await supabase.auth.verifyOtp({ phone: cleanPhone, token: phoneOtp.trim(), type: 'sms' });
+      if (error) throw error;
+      setPhoneOtpPending(false);
+      setPhoneOtp('');
+      setIsSignUp(false);
+      Alert.alert('تم تأكيد رقمك', 'حسابك جاهز للاستخدام.');
+    } catch (error) {
+      Alert.alert('تعذر تأكيد الرقم', error instanceof Error ? error.message : 'تأكد من الكود وحاول مرة أخرى.');
     } finally { setAuthBusy(false); }
   }
 
@@ -487,6 +511,11 @@ export default function App() {
               <Text style={styles.label}>رقم الموبايل المصري</Text>
               <TextInput value={phone} onChangeText={setPhone} placeholder="01012345678 أو +201012345678" placeholderTextColor="#98A5AC" style={styles.input} keyboardType="phone-pad" textAlign="left" />
               <Text style={styles.authHint}>هنستخدم رقمك بصيغة مصر الدولية +20.</Text>
+            </>}
+            {phoneOtpPending && authMethod==='phone' && <>
+              <Text style={styles.label}>كود تأكيد الموبايل</Text>
+              <TextInput value={phoneOtp} onChangeText={setPhoneOtp} placeholder="••••••" placeholderTextColor="#98A5AC" style={styles.input} keyboardType="number-pad" maxLength={6} textAlign="center" />
+              <Pressable disabled={authBusy || phoneOtp.trim().length!==6} onPress={verifyPhoneSignupOtp} style={[styles.button,(authBusy || phoneOtp.trim().length!==6)&&styles.disabled]}><Text style={styles.buttonText}>{authBusy?'جاري التأكيد...':'تأكيد رقم الموبايل'}</Text></Pressable>
             </>}
             <Text style={styles.label}>كلمة المرور</Text>
             <TextInput value={password} onChangeText={setPassword} placeholder="6 أحرف على الأقل" placeholderTextColor="#98A5AC" style={styles.input} secureTextEntry textAlign="right" />
