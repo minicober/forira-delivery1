@@ -2,14 +2,14 @@
   "expo": {
     "name": "FORIRA",
     "slug": "forira-delivery",
-    "version": "1.0.6",
+    "version": "1.0.7",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "icon": "./assets/icon.png",
     "android": {
       "package": "com.forira.delivery",
-      "versionCode": 7,
+      "versionCode": 8,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#102E43"
@@ -33,6 +33,12 @@
           "icon": "./assets/icon.png",
           "color": "#FF6B4A",
           "defaultChannel": "forira-orders"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "اسمح لتطبيق FORIRA باختيار صورتك الشخصية لعرضها للكابتن."
         }
       ]
     ]
