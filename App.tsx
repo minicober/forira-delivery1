@@ -8,9 +8,9 @@ import { supabase, isSupabaseConfigured } from './src/lib/supabase';
 import { registerForiraPush } from './src/lib/push';
 import type { Session } from '@supabase/supabase-js';
 
-const NAVY = '#202020';
-const ORANGE = '#8BC21F';
-const MAP_HTML = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;background:#eaf1f4}.leaflet-container{font:15px sans-serif}.leaflet-control-zoom a{width:42px!important;height:42px!important;line-height:42px!important;font-size:24px!important}.hint{position:absolute;z-index:1000;top:10px;left:10px;right:10px;background:rgba(16,46,67,.94);color:white;padding:12px;border-radius:12px;text-align:center;font-size:14px;font-weight:700;pointer-events:none}</style></head><body><div id="map"></div><div class="hint">اختار الاستلام أو التسليم ثم اضغط على المكان على الخريطة</div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>const map=L.map('map',{zoomControl:true}).setView([31.2001,29.9187],13);L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,detectRetina:true,attribution:'© OpenStreetMap'}).addTo(map);let pickup=null,dropoff=null;function sendPoint(p){window.ReactNativeWebView.postMessage(JSON.stringify({type:'mapTap',lat:+p.lat.toFixed(6),lng:+p.lng.toFixed(6)}))}function pin(p,color,label){const marker=L.marker([p.lat,p.lng],{draggable:true}).bindTooltip(label,{permanent:true,direction:'top',offset:[0,-10]});marker.on('dragend',e=>{const q=e.target.getLatLng();sendPoint({lat:q.lat,lng:q.lng})});return marker}map.on('click',e=>sendPoint({lat:e.latlng.lat,lng:e.latlng.lng}));window.setPins=(a,b)=>{if(pickup)map.removeLayer(pickup);if(dropoff)map.removeLayer(dropoff);pickup=a?pin(a,'#16a36a','الاستلام').addTo(map):null;dropoff=b?pin(b,'#ff7417','التسليم').addTo(map):null;if(a&&b)map.fitBounds(L.featureGroup([pickup,dropoff]).getBounds().pad(.35));else if(a||b)map.setView([(a||b).lat,(a||b).lng],16)};window.centerOn=(lat,lng)=>map.setView([lat,lng],17);</script></body></html>`;
+const NAVY = '#18324B';
+const ORANGE = '#00A896';
+const MAP_HTML = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;background:#eaf1f4}.leaflet-container{font:15px sans-serif}.leaflet-control-zoom a{width:42px!important;height:42px!important;line-height:42px!important;font-size:24px!important}.hint{position:absolute;z-index:1000;top:10px;left:10px;right:10px;background:rgba(16,46,67,.94);color:white;padding:12px;border-radius:12px;text-align:center;font-size:14px;font-weight:700;pointer-events:none}</style></head><body><div id="map"></div><div class="hint">اختار الاستلام أو التسليم ثم اضغط على المكان على الخريطة</div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>const map=L.map('map',{zoomControl:true}).setView([31.2001,29.9187],13);L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,detectRetina:true,attribution:'© OpenStreetMap'}).addTo(map);let pickup=null,dropoff=null;function sendPoint(p){window.ReactNativeWebView.postMessage(JSON.stringify({type:'mapTap',lat:+p.lat.toFixed(6),lng:+p.lng.toFixed(6)}))}function pin(p,color,label){const marker=L.marker([p.lat,p.lng],{draggable:true}).bindTooltip(label,{permanent:true,direction:'top',offset:[0,-10]});marker.on('dragend',e=>{const q=e.target.getLatLng();sendPoint({lat:q.lat,lng:q.lng})});return marker}map.on('click',e=>sendPoint({lat:e.latlng.lat,lng:e.latlng.lng}));window.setPins=(a,b)=>{if(pickup)map.removeLayer(pickup);if(dropoff)map.removeLayer(dropoff);pickup=a?pin(a,'#16a36a','الاستلام').addTo(map):null;dropoff=b?pin(b,'#ff7417','التسليم').addTo(map):null;if(a&&b)map.fitBounds(L.featureGroup([pickup,dropoff]).getBounds().pad(.35));else if(a||b)map.setView([(a||b).lat,(a||b).lng],16)};window.centerOn=(lat,lng)=>map.setView([lat,lng],17);</script></body></html>`;
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -529,28 +529,28 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  safe:{flex:1,backgroundColor:'#171717'},
-  container:{flexGrow:1,padding:12,paddingBottom:26,backgroundColor:'#171717'},
-  hero:{backgroundColor:NAVY,borderRadius:26,padding:20,marginBottom:18,overflow:'hidden'},
+  safe:{flex:1,backgroundColor:'#F3F7FA'},
+  container:{flexGrow:1,padding:14,paddingBottom:28,backgroundColor:'#F3F7FA'},
+  hero:{backgroundColor:'#18324B',borderRadius:26,padding:20,marginBottom:18,overflow:'hidden'},
   topLine:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
   brand:{color:'#FFFFFF',fontSize:29,fontWeight:'900',letterSpacing:2},
-  tagline:{color:'#FFD9CF',fontSize:14,fontWeight:'700',marginTop:2},
-  logoMark:{width:54,height:54,borderRadius:18,backgroundColor:ORANGE,alignItems:'center',justifyContent:'center'},
+  tagline:{color:'#BFECE7',fontSize:14,fontWeight:'700',marginTop:2},
+  logoMark:{width:54,height:54,borderRadius:18,backgroundColor:'#00A896',alignItems:'center',justifyContent:'center'},
   logoEmoji:{fontSize:29},
   heroBottom:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginTop:18},
   heroCopy:{flex:1,paddingRight:8},
   heroTitle:{color:'#FFFFFF',fontSize:25,fontWeight:'900',textAlign:'right'},
   heroSub:{color:'#D5E2E8',fontSize:12,lineHeight:20,textAlign:'right',marginTop:5},
   scooter:{fontSize:68,marginLeft:6},
-  routePill:{alignSelf:'flex-end',backgroundColor:'#24485A',paddingHorizontal:13,paddingVertical:8,borderRadius:20,marginTop:10},
+  routePill:{alignSelf:'flex-end',backgroundColor:'#28516A',paddingHorizontal:13,paddingVertical:8,borderRadius:20,marginTop:10},
   routeText:{color:'#FFFFFF',fontSize:12,fontWeight:'700'},
-  card:{backgroundColor:'#252525',borderRadius:24,padding:17,borderWidth:1,borderColor:'#343434',elevation:2,shadowColor:'#19384A',shadowOpacity:0.045,shadowRadius:10,shadowOffset:{width:0,height:3}},
+  card:{backgroundColor:'#FFFFFF',borderRadius:24,padding:18,borderWidth:1,borderColor:'#E5EDF2',elevation:2,shadowColor:'#19384A',shadowOpacity:0.045,shadowRadius:10,shadowOffset:{width:0,height:3}},
   eyebrow:{color:ORANGE,fontSize:12,fontWeight:'900',textAlign:'right',marginBottom:5},
-  title:{fontSize:22,fontWeight:'900',color:'#FFFFFF',textAlign:'right',marginBottom:14},
-  label:{fontSize:13,fontWeight:'800',color:'#F2F2F2',textAlign:'right',marginBottom:7,marginTop:12},
-  input:{borderWidth:1,borderColor:'#414141',borderRadius:15,padding:14,fontSize:14,color:'#FFFFFF',backgroundColor:'#303030'},
+  title:{fontSize:22,fontWeight:'900',color:'#18324B',textAlign:'right',marginBottom:14},
+  label:{fontSize:13,fontWeight:'800',color:'#29465C',textAlign:'right',marginBottom:7,marginTop:12},
+  input:{borderWidth:1,borderColor:'#DCE6EC',borderRadius:15,padding:14,fontSize:14,color:'#18324B',backgroundColor:'#F9FBFC'},
   multiline:{minHeight:76,textAlignVertical:'top'},
-  mapIntro:{fontSize:14,fontWeight:'900',color:'#F5F5F5',textAlign:'right',marginBottom:10},mapActions:{flexDirection:'row',gap:9,marginBottom:10},mapChoice:{flex:1,padding:16,borderRadius:16,backgroundColor:'#303030',alignItems:'center',borderWidth:1,borderColor:'#444444',minHeight:64,justifyContent:'center'},mapChoiceActive:{backgroundColor:'#83B91B',borderColor:'#83B91B'},mapChoiceText:{fontSize:14,fontWeight:'900',color:'#FFFFFF'},mapChoiceTextActive:{color:'#FFFFFF'},mapFrame:{height:300,borderRadius:20,overflow:'hidden',borderWidth:1,borderColor:'#DCE5EA'},expandMapButton:{backgroundColor:'#303030',borderRadius:13,padding:13,alignItems:'center',marginTop:9,borderWidth:1,borderColor:'#DCE6EB'},expandMapText:{color:'#FFFFFF',fontWeight:'900',fontSize:14},fullMapScreen:{flex:1,backgroundColor:'#F4F7F8'},fullMapHeader:{height:58,backgroundColor:NAVY,flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:14},fullMapTitle:{color:'#fff',fontSize:16,fontWeight:'900'},closeMapButton:{backgroundColor:ORANGE,paddingHorizontal:13,paddingVertical:9,borderRadius:10},closeMapText:{color:'#fff',fontWeight:'900'},fullMapActions:{flexDirection:'row',gap:9,padding:10,backgroundColor:'#fff'},fullMapWeb:{flex:1},fullMapLocation:{margin:10,padding:13,backgroundColor:'#EAF5EF',borderRadius:12,alignItems:'center'},fullMapHint:{textAlign:'center',fontSize:11,color:'#647782',paddingBottom:8},pickupAuto:{backgroundColor:'#F0F8F3',borderRadius:14,padding:14,marginTop:10,borderWidth:1,borderColor:'#DCEFE3'},pickupAutoTitle:{fontSize:13,fontWeight:'900',color:'#167348',textAlign:'right'},pickupAutoText:{fontSize:12,color:'#355B48',textAlign:'right',marginTop:5},locationButton:{alignSelf:'stretch',padding:12,backgroundColor:'#303A20',borderRadius:12,marginTop:9,alignItems:'center'},locationButtonText:{color:'#B8E66A',fontWeight:'900',fontSize:13},
+  mapIntro:{fontSize:14,fontWeight:'900',color:'#18324B',textAlign:'right',marginBottom:10},mapActions:{flexDirection:'row',gap:9,marginBottom:10},mapChoice:{flex:1,padding:16,borderRadius:16,backgroundColor:'#F1F6F8',alignItems:'center',borderWidth:1,borderColor:'#DDE8ED',minHeight:64,justifyContent:'center'},mapChoiceActive:{backgroundColor:'#00A896',borderColor:'#00A896'},mapChoiceText:{fontSize:14,fontWeight:'900',color:'#29465C'},mapChoiceTextActive:{color:'#FFFFFF'},mapFrame:{height:300,borderRadius:20,overflow:'hidden',borderWidth:1,borderColor:'#DCE5EA'},expandMapButton:{backgroundColor:'#EAF3F5',borderRadius:13,padding:13,alignItems:'center',marginTop:9,borderWidth:1,borderColor:'#DCE6EB'},expandMapText:{color:'#18324B',fontWeight:'900',fontSize:14},fullMapScreen:{flex:1,backgroundColor:'#F3F7FA'},fullMapHeader:{height:58,backgroundColor:NAVY,flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:14},fullMapTitle:{color:'#fff',fontSize:16,fontWeight:'900'},closeMapButton:{backgroundColor:ORANGE,paddingHorizontal:13,paddingVertical:9,borderRadius:10},closeMapText:{color:'#fff',fontWeight:'900'},fullMapActions:{flexDirection:'row',gap:9,padding:10,backgroundColor:'#fff'},fullMapWeb:{flex:1},fullMapLocation:{margin:10,padding:13,backgroundColor:'#EAF5EF',borderRadius:12,alignItems:'center'},fullMapHint:{textAlign:'center',fontSize:11,color:'#647782',paddingBottom:8},pickupAuto:{backgroundColor:'#F0F8F3',borderRadius:14,padding:14,marginTop:10,borderWidth:1,borderColor:'#DCEFE3'},pickupAutoTitle:{fontSize:13,fontWeight:'900',color:'#167348',textAlign:'right'},pickupAutoText:{fontSize:12,color:'#355B48',textAlign:'right',marginTop:5},locationButton:{alignSelf:'stretch',padding:12,backgroundColor:'#E2F5F1',borderRadius:12,marginTop:9,alignItems:'center'},locationButtonText:{color:'#087F73',fontWeight:'900',fontSize:13},
   button:{backgroundColor:ORANGE,borderRadius:16,padding:17,alignItems:'center',marginTop:18,elevation:2,shadowColor:ORANGE,shadowOpacity:0.18,shadowRadius:8,shadowOffset:{width:0,height:4}},
   cancelOrderButton:{backgroundColor:'#FFF0F0',borderWidth:1,borderColor:'#E7A4A4',borderRadius:13,padding:13,alignItems:'center',marginTop:12},cancelOrderText:{color:'#B42318',fontSize:14,fontWeight:'900'},
   disabled:{opacity:0.45},
@@ -558,7 +558,7 @@ const styles = StyleSheet.create({
   switchButton:{padding:14,alignItems:'center'},
   switchText:{color:NAVY,fontWeight:'800',fontSize:13},
   note:{fontSize:11,color:'#7A8991',textAlign:'center',marginTop:12,lineHeight:18},
-  accountRow:{backgroundColor:'#252525',padding:12,borderRadius:17,marginBottom:14,flexDirection:'row',alignItems:'center'},
+  accountRow:{backgroundColor:'#FFFFFF',padding:12,borderRadius:17,marginBottom:14,flexDirection:'row',alignItems:'center'},
   adminCard:{backgroundColor:'#FFFFFF',borderRadius:23,padding:19,marginBottom:14,elevation:3,shadowColor:'#19384A',shadowOpacity:0.07,shadowRadius:12,shadowOffset:{width:0,height:5}},
   adminSummary:{backgroundColor:'#FFF1EC',borderRadius:14,padding:12,marginBottom:12},
   adminSummaryText:{fontSize:13,fontWeight:'900',color:NAVY,textAlign:'right',marginVertical:3},
@@ -575,8 +575,8 @@ const styles = StyleSheet.create({
   avatar:{width:42,height:42,borderRadius:14,backgroundColor:'#FFE9E2',alignItems:'center',justifyContent:'center'},
   avatarText:{fontSize:21},
   accountInfo:{flex:1,marginHorizontal:10},
-  welcome:{fontSize:14,fontWeight:'900',color:'#FFFFFF',textAlign:'right'},
-  accountText:{color:'#C0C0C0',fontSize:11,textAlign:'right',marginTop:3},
+  welcome:{fontSize:14,fontWeight:'900',color:'#18324B',textAlign:'right'},
+  accountText:{color:'#718592',fontSize:11,textAlign:'right',marginTop:3},
   signOut:{color:'#B34A36',fontWeight:'900',padding:8},
   addressBlock:{flexDirection:'row',alignItems:'stretch'},
   pinColumn:{width:22,alignItems:'center',paddingTop:19},
@@ -584,27 +584,27 @@ const styles = StyleSheet.create({
   pinLine:{width:2,height:63,backgroundColor:'#D6E0E5'},
   orangeDot:{width:11,height:11,borderRadius:6,backgroundColor:ORANGE},
   addressFields:{flex:1},
-  priceCard:{backgroundColor:'#303030',borderRadius:16,padding:14,marginTop:18,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
-  orderStatusCard:{backgroundColor:'#303030',borderRadius:16,padding:16,marginTop:18,marginBottom:18,flexDirection:'column',alignItems:'stretch',width:'100%',borderWidth:1,borderColor:'#FFD2C4'},
-  priceCaption:{fontSize:11,color:'#D0D0D0',fontWeight:'700'},
+  priceCard:{backgroundColor:'#EAF5F3',borderRadius:16,padding:14,marginTop:18,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
+  orderStatusCard:{backgroundColor:'#F0F7F8',borderRadius:16,padding:16,marginTop:18,marginBottom:18,flexDirection:'column',alignItems:'stretch',width:'100%',borderWidth:1,borderColor:'#FFD2C4'},
+  priceCaption:{fontSize:11,color:'#58727E',fontWeight:'700'},
   routeCaption:{fontSize:13,color:'#647985',fontWeight:'700',textAlign:'right',marginBottom:8},
   addressFieldBlock:{marginBottom:9},
   suggestionList:{backgroundColor:'#FFFFFF',borderWidth:1,borderColor:'#DCE6EB',borderRadius:13,marginTop:5,overflow:'hidden'},
   suggestionItem:{flexDirection:'row',alignItems:'center',padding:13,borderBottomWidth:1,borderBottomColor:'#EEF2F4',gap:9},
   suggestionPin:{color:ORANGE,fontSize:12},
-  suggestionText:{flex:1,color:NAVY,fontSize:13,fontWeight:'700',textAlign:'right'},
+  suggestionText:{flex:1,color:'#18324B',fontSize:13,fontWeight:'700',textAlign:'right'},
   suggestionHint:{color:'#71838D',fontSize:11,textAlign:'right',marginTop:5},
   selectedAddress:{color:'#168451',fontSize:11,fontWeight:'800',textAlign:'right',marginTop:6},
   quoteDistance:{fontSize:12,color:'#526873',fontWeight:'800',marginTop:5},
-  quoteButton:{backgroundColor:'#EAF4F5',borderRadius:14,padding:15,alignItems:'center',marginTop:12,borderWidth:1,borderColor:'#DCE6EB'},
-  quoteButtonText:{color:NAVY,fontSize:14,fontWeight:'900'},
-  price:{fontSize:22,fontWeight:'900',color:'#FFFFFF',marginTop:3},
+  quoteButton:{backgroundColor:'#E6F3F4',borderRadius:14,padding:15,alignItems:'center',marginTop:12,borderWidth:1,borderColor:'#DCE6EB'},
+  quoteButtonText:{color:'#18324B',fontSize:14,fontWeight:'900'},
+  price:{fontSize:22,fontWeight:'900',color:'#18324B',marginTop:3},
   priceIcon:{fontSize:27},
   features:{flexDirection:'row',justifyContent:'space-between',marginTop:17},
-  feature:{flex:1,backgroundColor:'#292929',borderRadius:15,paddingVertical:13,alignItems:'center',marginHorizontal:4},
+  feature:{flex:1,backgroundColor:'#FFFFFF',borderRadius:15,paddingVertical:13,alignItems:'center',marginHorizontal:4},
   featureIcon:{fontSize:21},
-  featureText:{fontSize:10,color:'#FFFFFF',fontWeight:'800',marginTop:5},
+  featureText:{fontSize:10,color:'#29465C',fontWeight:'800',marginTop:5},
   footer:{alignItems:'center',padding:18},
-  footerBrand:{fontWeight:'900',color:'#FFFFFF'},
+  footerBrand:{fontWeight:'900',color:'#18324B'},
   status:{fontSize:10,color:'#89969D',marginTop:5,textAlign:'center'}
 });
