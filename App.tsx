@@ -38,7 +38,7 @@ export default function App() {
   const [orderType, setOrderType] = useState<'package'|'passenger'>('package');
   const [orderBusy, setOrderBusy] = useState(false);
   const [quoteBusy, setQuoteBusy] = useState(false);
-  const [quote, setQuote] = useState<{distance_km:number;delivery_fee:number;order_type:string}|null>(null);
+  const [quote, setQuote] = useState<{distance_km:number;delivery_fee:number;order_type:string;base_fare?:number;price_per_km?:number}|null>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
   const [adminDrivers, setAdminDrivers] = useState<any[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
@@ -570,7 +570,8 @@ export default function App() {
               <Pressable onPress={()=>setShowMap(v=>!v)} style={styles.expandMapButton}><Text style={styles.expandMapText}>{showMap?'إخفاء الخريطة':'أو اختار مكان الاستلام والتسليم من الخريطة'}</Text></Pressable>
               {orderType==='package' && <><Text style={styles.label}>تفاصيل الطلب (اختياري)</Text>
               <TextInput value={details} onChangeText={setDetails} placeholder="قولنا محتويات الطلب أو أي معلومة للكابتن" placeholderTextColor="#98A5AC" style={[styles.input, styles.multiline]} multiline textAlign="right" /></>}
-              <View style={styles.priceCard}><View><Text style={styles.priceCaption}>التكلفة الفعلية حسب الطريق</Text><Text style={styles.price}>{quote && quote.order_type === orderType ? `${Number(quote.delivery_fee).toFixed(0)} جنيه` : 'احسب السعر أولاً'}</Text>{quote && quote.order_type === orderType && <Text style={styles.quoteDistance}>المسافة: {Number(quote.distance_km).toFixed(2)} كم</Text>}</View><Text style={styles.priceIcon}>💰</Text></View>
+              {orderType==='passenger' && <View style={styles.fareInfoCard}><Text style={styles.fareInfoTitle}>تعريفة مشاوير الأفراد</Text><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>15 جنيه</Text><Text style={styles.fareInfoLabel}>فتح العداد</Text></View><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>5 جنيه</Text><Text style={styles.fareInfoLabel}>سعر الكيلومتر</Text></View><Text style={styles.fareInfoHint}>الإجمالي = 15 جنيه فتح العداد + 5 جنيه لكل كيلومتر حسب مسار الطريق</Text></View>}
+              <View style={styles.priceCard}><View><Text style={styles.priceCaption}>{orderType==='passenger'?'أجرة المشوار حسب العداد والمسافة':'التكلفة الفعلية حسب الطريق'}</Text><Text style={styles.price}>{quote && quote.order_type === orderType ? `${Number(quote.delivery_fee).toFixed(0)} جنيه` : 'احسب السعر أولاً'}</Text>{quote && quote.order_type === orderType && <><Text style={styles.quoteDistance}>المسافة: {Number(quote.distance_km).toFixed(2)} كم</Text>{orderType==='passenger' && <Text style={styles.quoteDistance}>الحساب: 15 جنيه فتح العداد + {Number(quote.distance_km).toFixed(2)} × 5 جنيه</Text>}</>}</View><Text style={styles.priceIcon}>💰</Text></View>
               <Pressable disabled={quoteBusy || orderBusy} onPress={calculateQuote} style={[styles.quoteButton,(quoteBusy || orderBusy)&&styles.disabled]}><Text style={styles.quoteButtonText}>{quoteBusy ? 'جاري حساب المسافة والسعر...' : 'احسب السعر والمسافة'}</Text></Pressable>
               <Pressable disabled={orderBusy || !quote || quote.order_type !== orderType} onPress={submit} style={[styles.button,(orderBusy || !quote || quote.order_type !== orderType)&&styles.disabled]}><Text style={styles.buttonText}>{orderBusy ? 'جاري تأكيد الطلب...' : orderType === 'passenger' ? 'أكد واطلب مشوارك ←' : 'أكد واطلب التوصيل ←'}</Text></Pressable>
               <Text style={styles.note}>السعر والمسافة محسوبان من مسار الطريق وإعدادات التسعير الحالية. الدفع نقدًا.</Text>
@@ -647,6 +648,7 @@ const styles = StyleSheet.create({
   pinLine:{width:2,height:63,backgroundColor:'#D6E0E5'},
   orangeDot:{width:11,height:11,borderRadius:6,backgroundColor:ORANGE},
   addressFields:{flex:1},
+  fareInfoCard:{backgroundColor:'#FFF8E5',borderRadius:16,padding:14,marginTop:14,borderWidth:1,borderColor:'#F1D98A'},fareInfoTitle:{fontSize:14,fontWeight:'900',color:'#10264B',textAlign:'right',marginBottom:8},fareInfoRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingVertical:5},fareInfoLabel:{fontSize:13,fontWeight:'800',color:'#526273'},fareInfoValue:{fontSize:14,fontWeight:'900',color:'#10264B'},fareInfoHint:{fontSize:11,color:'#6B6250',textAlign:'right',lineHeight:18,marginTop:6},
   priceCard:{backgroundColor:'#EAF5F3',borderRadius:16,padding:14,marginTop:18,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
   orderStatusCard:{backgroundColor:'#F0F7F8',borderRadius:16,padding:16,marginTop:18,marginBottom:18,flexDirection:'column',alignItems:'stretch',width:'100%',borderWidth:1,borderColor:'#FFD2C4'},
   priceCaption:{fontSize:11,color:'#58727E',fontWeight:'700'},
