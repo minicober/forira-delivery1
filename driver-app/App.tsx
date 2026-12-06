@@ -18,9 +18,20 @@ function OrderMap({ order }: { order: any }) {
   const dropoffLng = Number(order.dropoff_lng);
   const valid = [pickupLat, pickupLng, dropoffLat, dropoffLng].every(Number.isFinite) && Math.abs(pickupLat) <= 90 && Math.abs(dropoffLat) <= 90 && Math.abs(pickupLng) <= 180 && Math.abs(dropoffLng) <= 180 && (pickupLat !== 0 || pickupLng !== 0) && (dropoffLat !== 0 || dropoffLng !== 0);
   if (!valid) return <View style={s.mapMissing}><Text style={s.mapMissingText}>موقع الاستلام أو التسليم غير متوفر لهذا الطلب</Text></View>;
-  const html = '<!doctype html><html lang="ar"><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;padding:0;background:#eef3f5}.leaflet-control-attribution{font-size:9px!important}</style></head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>const map=L.map("map",{zoomControl:true,scrollWheelZoom:false}).setView([' + pickupLat + ',' + pickupLng + '],13);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);const a=L.circleMarker([' + pickupLat + ',' + pickupLng + '],{radius:9,color:"#fff",weight:3,fillColor:"#16a34a",fillOpacity:1}).addTo(map).bindTooltip("الاستلام",{permanent:true,direction:"top"});const b=L.circleMarker([' + dropoffLat + ',' + dropoffLng + '],{radius:9,color:"#fff",weight:3,fillColor:"#f97316",fillOpacity:1}).addTo(map).bindTooltip("التسليم",{permanent:true,direction:"top"});map.fitBounds(L.latLngBounds([a.getLatLng(),b.getLatLng()]).pad(0.22));</script></body></html>';
+  const html = `<!doctype html><html lang="ar"><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;padding:0;background:#edf3f6}.leaflet-control-attribution{font-size:9px!important}.leaflet-tooltip{font-weight:800;border:0;border-radius:8px;box-shadow:0 2px 8px #0002}</style></head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
+const start=[${pickupLat},${pickupLng}],end=[${dropoffLat},${dropoffLng}];
+const map=L.map("map",{zoomControl:true,scrollWheelZoom:false}).setView(start,13);
+L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{maxZoom:19,attribution:"© OpenStreetMap © CARTO"}).addTo(map);
+const a=L.circleMarker(start,{radius:10,color:"#fff",weight:3,fillColor:"#16a34a",fillOpacity:1}).addTo(map).bindTooltip("الاستلام",{permanent:true,direction:"top"});
+const b=L.circleMarker(end,{radius:10,color:"#fff",weight:3,fillColor:"#f97316",fillOpacity:1}).addTo(map).bindTooltip("التسليم",{permanent:true,direction:"top"});
+const bounds=L.latLngBounds([a.getLatLng(),b.getLatLng()]);
+fetch("https://router.project-osrm.org/route/v1/driving/"+start[1]+","+start[0]+";"+end[1]+","+end[0]+"?overview=full&geometries=geojson")
+.then(r=>{if(!r.ok)throw new Error("route");return r.json()})
+.then(data=>{if(!data.routes||!data.routes.length)throw new Error("route");const points=data.routes[0].geometry.coordinates.map(p=>[p[1],p[0]]);L.polyline(points,{color:"#17384b",weight:11,opacity:.28,lineCap:"round",lineJoin:"round"}).addTo(map);L.polyline(points,{color:"#0d9488",weight:6,opacity:.96,lineCap:"round",lineJoin:"round"}).addTo(map);points.forEach(p=>bounds.extend(p));map.fitBounds(bounds.pad(.16));})
+.catch(()=>{L.polyline([start,end],{color:"#0d9488",weight:4,dashArray:"8 8",opacity:.85}).addTo(map);map.fitBounds(bounds.pad(.22));});
+</script></body></html>`;
   return <View style={s.mapWrap}>
-    <Text style={s.mapHeading}>خريطة مواقع الاستلام والتسليم</Text>
+    <Text style={s.mapHeading}>خريطة ومسار الطريق بين الاستلام والتسليم</Text>
     <WebView originWhitelist={['*']} source={{ html }} javaScriptEnabled domStorageEnabled scrollEnabled={false} style={s.mapWeb} />
     <Pressable onPress={()=>setExpanded(true)} style={{backgroundColor:NAVY,padding:12,alignItems:'center'}}><Text style={{color:'#fff',fontWeight:'900'}}>⛶ فتح الخريطة بحجم الشاشة</Text></Pressable>
     <Modal visible={expanded} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>setExpanded(false)}>
