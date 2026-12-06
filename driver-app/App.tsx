@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Audio } from 'expo-av';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
-import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal, Image } from 'react-native';
+import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal, Image, Linking } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { StatusBar } from 'expo-status-bar';
 import type { Session } from '@supabase/supabase-js';
@@ -11,42 +11,58 @@ import { registerForiraPush } from './src/lib/push';
 
 const NAVY = '#142B3B';
 const ORANGE = '#FF6B4A';
-function OrderMap({ order }: { order: any }) {
+function OrderMap({ order, currentCoords }: { order: any; currentCoords: { latitude: number; longitude: number } | null }) {
   const [expanded, setExpanded] = useState(false);
   const pickupLat = Number(order.pickup_lat);
   const pickupLng = Number(order.pickup_lng);
   const dropoffLat = Number(order.dropoff_lat);
   const dropoffLng = Number(order.dropoff_lng);
   const valid = [pickupLat, pickupLng, dropoffLat, dropoffLng].every(Number.isFinite) && Math.abs(pickupLat) <= 90 && Math.abs(dropoffLat) <= 90 && Math.abs(pickupLng) <= 180 && Math.abs(dropoffLng) <= 180 && (pickupLat !== 0 || pickupLng !== 0) && (dropoffLat !== 0 || dropoffLng !== 0);
+  const hasCurrent = !!currentCoords && Number.isFinite(currentCoords.latitude) && Number.isFinite(currentCoords.longitude);
+  const goingToPickup = !['picked_up', 'arrived_dropoff'].includes(order.status);
+  const destinationLat = goingToPickup ? pickupLat : dropoffLat;
+  const destinationLng = goingToPickup ? pickupLng : dropoffLng;
+  const destinationName = goingToPickup ? 'نقطة الاستلام' : 'نقطة التسليم';
+  async function startNavigation() {
+    if (!valid) return;
+    const url = `https://www.google.com/maps/dir/?api=1&destination=${destinationLat},${destinationLng}&travelmode=driving`;
+    try { await Linking.openURL(url); }
+    catch { Alert.alert('تعذر فتح الملاحة', 'تأكد من تثبيت خرائط Google أو اتصالك بالإنترنت.'); }
+  }
   if (!valid) return <View style={s.mapMissing}><Text style={s.mapMissingText}>موقع الاستلام أو التسليم غير متوفر لهذا الطلب</Text></View>;
+  const routeStartLat = hasCurrent && order.status !== 'pending' ? currentCoords!.latitude : pickupLat;
+  const routeStartLng = hasCurrent && order.status !== 'pending' ? currentCoords!.longitude : pickupLng;
   const html = `<!doctype html><html lang="ar"><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;padding:0;background:#edf3f6}.leaflet-control-attribution{font-size:9px!important}.leaflet-tooltip{font-weight:800;border:0;border-radius:8px;box-shadow:0 2px 8px #0002}</style></head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
-const start=[${pickupLat},${pickupLng}],end=[${dropoffLat},${dropoffLng}];
-const map=L.map("map",{zoomControl:true,scrollWheelZoom:false}).setView(start,13);
+const pickup=[${pickupLat},${pickupLng}],dropoff=[${dropoffLat},${dropoffLng}],origin=[${routeStartLat},${routeStartLng}],target=[${destinationLat},${destinationLng}];
+const map=L.map("map",{zoomControl:true,scrollWheelZoom:true}).setView(origin,14);
 L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{maxZoom:19,attribution:"© OpenStreetMap © CARTO"}).addTo(map);
-const a=L.circleMarker(start,{radius:10,color:"#fff",weight:3,fillColor:"#16a34a",fillOpacity:1}).addTo(map).bindTooltip("الاستلام",{permanent:true,direction:"top"});
-const b=L.circleMarker(end,{radius:10,color:"#fff",weight:3,fillColor:"#f97316",fillOpacity:1}).addTo(map).bindTooltip("التسليم",{permanent:true,direction:"top"});
-const bounds=L.latLngBounds([a.getLatLng(),b.getLatLng()]);
-fetch("https://router.project-osrm.org/route/v1/driving/"+start[1]+","+start[0]+";"+end[1]+","+end[0]+"?overview=full&geometries=geojson")
+const bounds=L.latLngBounds([]);
+L.circleMarker(pickup,{radius:10,color:"#fff",weight:3,fillColor:"#16a34a",fillOpacity:1}).addTo(map).bindTooltip("الاستلام",{permanent:true,direction:"top"});
+L.circleMarker(dropoff,{radius:10,color:"#fff",weight:3,fillColor:"#f97316",fillOpacity:1}).addTo(map).bindTooltip("التسليم",{permanent:true,direction:"top"});
+bounds.extend(pickup);bounds.extend(dropoff);
+${hasCurrent && order.status !== 'pending' ? `L.circleMarker(origin,{radius:9,color:"#fff",weight:3,fillColor:"#2563eb",fillOpacity:1}).addTo(map).bindTooltip("موقعك الحالي",{permanent:true,direction:"bottom"});bounds.extend(origin);` : ''}
+fetch("https://router.project-osrm.org/route/v1/driving/"+origin[1]+","+origin[0]+";"+target[1]+","+target[0]+"?overview=full&geometries=geojson")
 .then(r=>{if(!r.ok)throw new Error("route");return r.json()})
-.then(data=>{if(!data.routes||!data.routes.length)throw new Error("route");const points=data.routes[0].geometry.coordinates.map(p=>[p[1],p[0]]);L.polyline(points,{color:"#17384b",weight:11,opacity:.28,lineCap:"round",lineJoin:"round"}).addTo(map);L.polyline(points,{color:"#0d9488",weight:6,opacity:.96,lineCap:"round",lineJoin:"round"}).addTo(map);points.forEach(p=>bounds.extend(p));map.fitBounds(bounds.pad(.16));})
-.catch(()=>{L.polyline([start,end],{color:"#0d9488",weight:4,dashArray:"8 8",opacity:.85}).addTo(map);map.fitBounds(bounds.pad(.22));});
+.then(data=>{if(!data.routes||!data.routes.length)throw new Error("route");const points=data.routes[0].geometry.coordinates.map(p=>[p[1],p[0]]);L.polyline(points,{color:"#17384b",weight:12,opacity:.25,lineCap:"round",lineJoin:"round"}).addTo(map);L.polyline(points,{color:"#0d9488",weight:6,opacity:.98,lineCap:"round",lineJoin:"round"}).addTo(map);points.forEach(p=>bounds.extend(p));map.fitBounds(bounds.pad(.16));})
+.catch(()=>{L.polyline([origin,target],{color:"#0d9488",weight:4,dashArray:"8 8",opacity:.85}).addTo(map);map.fitBounds(bounds.pad(.2));});
 </script></body></html>`;
   return <View style={s.mapWrap}>
-    <Text style={s.mapHeading}>خريطة ومسار الطريق بين الاستلام والتسليم</Text>
-    <WebView originWhitelist={['*']} source={{ html }} javaScriptEnabled domStorageEnabled scrollEnabled={false} style={s.mapWeb} />
-    <Pressable onPress={()=>setExpanded(true)} style={{backgroundColor:NAVY,padding:12,alignItems:'center'}}><Text style={{color:'#fff',fontWeight:'900'}}>⛶ فتح الخريطة بحجم الشاشة</Text></Pressable>
+    <Text style={s.mapHeading}>خريطة الطريق — الوجهة الحالية: {destinationName}</Text>
+    <WebView originWhitelist={['*']} source={{ html }} javaScriptEnabled domStorageEnabled scrollEnabled style={s.mapWeb} />
+    <Pressable onPress={()=>setExpanded(true)} style={{backgroundColor:NAVY,padding:13,alignItems:'center'}}><Text style={{color:'#fff',fontWeight:'900'}}>⛶ فتح الخريطة بحجم الشاشة</Text></Pressable>
+    <Pressable onPress={startNavigation} style={{backgroundColor:'#0D9488',padding:14,alignItems:'center'}}><Text style={{color:'#fff',fontWeight:'900',fontSize:15}}>ابدأ الملاحة إلى {destinationName} ↗</Text></Pressable>
     <Modal visible={expanded} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>setExpanded(false)}>
       <SafeAreaView style={{flex:1,backgroundColor:'#fff'}}>
         <View style={{height:58,backgroundColor:NAVY,flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:16}}>
-          <Text style={{color:'#fff',fontSize:17,fontWeight:'900'}}>مسار الرحلة</Text>
-          <Pressable onPress={()=>setExpanded(false)} style={{padding:10}}><Text style={{color:'#fff',fontWeight:'900'}}>إغلاق ✕</Text></Pressable>
+          <Text style={{color:'#fff',fontSize:17,fontWeight:'900'}}>خريطة الرحلة</Text>
+          <Pressable onPress={()=>setExpanded(false)} style={{padding:10}}><Text style={{color:'#fff',fontWeight:'900'}}>رجوع ✕</Text></Pressable>
         </View>
         <WebView originWhitelist={['*']} source={{html}} javaScriptEnabled domStorageEnabled style={{flex:1}} />
+        <Pressable onPress={startNavigation} style={{backgroundColor:'#0D9488',padding:17,alignItems:'center'}}><Text style={{color:'#fff',fontWeight:'900',fontSize:16}}>ابدأ الملاحة إلى {destinationName} ↗</Text></Pressable>
       </SafeAreaView>
     </Modal>
   </View>;
 }
-
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
@@ -60,6 +76,7 @@ export default function App() {
   const [plate, setPlate] = useState('');
   const [driverType, setDriverType] = useState('independent');
   const [profile, setProfile] = useState<any>(null);
+  const [currentCoords, setCurrentCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [ratingSummary, setRatingSummary] = useState({ average: 0, count: 0 });
   const [orders, setOrders] = useState<any[]>([]);
   const [availableOrders, setAvailableOrders] = useState<any[]>([]);
@@ -194,6 +211,7 @@ export default function App() {
         const save = async (coords: any) => {
           if (!active || !supabase) return;
           const lat = coords.latitude, lng = coords.longitude;
+          setCurrentCoords({ latitude: lat, longitude: lng });
           if (lat < 30.9 || lat > 31.4 || lng < 29.7 || lng > 30.2) return;
           await supabase.from('driver_profiles').update({ current_lat: lat, current_lng: lng, location_updated_at: new Date().toISOString() }).eq('user_id', session.user.id);
         };
@@ -373,7 +391,7 @@ export default function App() {
           <Text style={s.orderStatus}>{order.order_type === 'passenger' ? 'مشوار توصيل شخص — راكب واحد' : 'طلب توصيل جديد'}</Text>
           <Text style={s.orderLine}>من: {order.pickup_address}</Text><Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
           <Text style={s.orderLine}>{order.order_type === 'passenger' ? 'نوع الرحلة: راكب واحد مع الكابتن' : 'المحتويات: ' + (order.package_description || 'طرد')}</Text>
-          <OrderMap order={order} />
+          <OrderMap order={order} currentCoords={currentCoords} />
           <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
           <Pressable disabled={busy} onPress={()=>claimOrder(order.id)} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>قبول الطلب</Text></Pressable>
         </View>)}
@@ -385,8 +403,8 @@ export default function App() {
           <Text style={s.orderLine}>من: {order.pickup_address}</Text><Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
           {!!orderContacts[order.id]?.photo_url && <View style={{flexDirection:'row',alignItems:'center',gap:10,marginVertical:6}}><Image source={{uri:orderContacts[order.id].photo_url}} style={{width:48,height:48,borderRadius:24}} /><Text style={s.orderLine}>{orderContacts[order.id].name || 'العميل'}</Text></View>}{!!orderContacts[order.id]?.phone && <Text style={s.orderLine}>هاتف العميل: {orderContacts[order.id].phone}</Text>}
           <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
-          <OrderMap order={order} />
-          {(order.status === 'accepted' || order.status === 'arrived_pickup') && <Pressable disabled={busy} onPress={()=>cancelAssignedOrder(order.id)} style={[s.outline,busy&&s.dim]}><Text style={{color:'#B42318',fontWeight:'900'}}>إلغاء الرحلة</Text></Pressable>}{order.status === 'accepted' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_pickup')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة الاستلام</Text></Pressable> : order.status === 'arrived_pickup' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'picked_up')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{order.order_type === 'passenger' ? 'تأكيد ركوب العميل' : 'تأكيد استلام الطلب'}</Text></Pressable> : order.status === 'picked_up' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_dropoff')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة التسليم</Text></Pressable> : <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'delivered')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>تأكيد إتمام الرحلة</Text></Pressable>}
+          <OrderMap order={order} currentCoords={currentCoords} />
+          {(order.status === 'accepted' || order.status === 'arrived_pickup') && <Pressable disabled={busy} onPress={()=>cancelAssignedOrder(order.id)} style={[s.outline,busy&&s.dim]}><Text style={{color:'#B42318',fontWeight:'900'}}>إلغاء الرحلة</Text></Pressable>}{order.status === 'accepted' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_pickup')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة الاستلام</Text></Pressable> : order.status === 'arrived_pickup' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'picked_up')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{order.order_type === 'passenger' ? 'تأكيد ركوب العميل' : 'تأكيد استلام الطلب'}</Text></Pressable> : order.status === 'picked_up' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_dropoff')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة التسليم</Text></Pressable> : <Pressable disabled={busy} onPress={()=>Alert.alert('إنهاء الرحلة', 'هل وصلت وسلمت الطلب أو أنهيت مشوار الراكب بالفعل؟', [{text:'رجوع',style:'cancel'},{text:'نعم، إنهاء الرحلة',style:'destructive',onPress:()=>advanceOrder(order.id,'delivered')}])} style={[s.button,busy&&s.dim,{backgroundColor:'#16845B'}]}><Text style={s.buttonText}>إنهاء الرحلة ✓</Text></Pressable>}
         </View>)}
       </View>
       <View style={s.toolsTitle}><Text style={s.toolsTitleText}>بيانات الكابتن</Text></View>
