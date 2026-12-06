@@ -169,6 +169,7 @@ export default function App() {
 
   async function dismissOrder(orderId: string) {
     if (!supabase || !session) return;
+    const client = supabase;
     Alert.alert(
       'استبعاد الطلب',
       'هيختفي الطلب من عندك أنت فقط، ومش هيتلغى وهيفضل متاح لباقي الكباتن. متأكد؟',
@@ -180,7 +181,7 @@ export default function App() {
           onPress: async () => {
             setBusy(true);
             try {
-              const { error } = await supabase.from('driver_order_dismissals').insert({
+              const { error } = await client.from('driver_order_dismissals').insert({
                 driver_id: session.user.id,
                 order_id: orderId
               });
