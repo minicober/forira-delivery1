@@ -452,6 +452,7 @@ export default function App() {
                 <Text style={styles.note}>الموافقة لا تجعل الكابتن متاحًا تلقائيًا؛ يجب أن يفعّل استقبال الطلبات من تطبيق الكابتن.</Text>
               </View>
             ) : (
+              <>
               <View style={styles.mapHero}>
                 <WebView ref={previewMapRef} originWhitelist={['*']} source={{html:MAP_HTML}} onMessage={handleMapMessage} onLoadEnd={()=>previewMapRef.current?.injectJavaScript(syncMapPins())} javaScriptEnabled domStorageEnabled scrollEnabled={false} style={styles.mapHeroWeb} />
                 <View pointerEvents="none" style={styles.mapHeroShade}><Text style={styles.mapHeroTitle}>FORIRA</Text><Text style={styles.mapHeroSubtitle}>مشوارك يبدأ من هنا</Text></View>
@@ -517,6 +518,7 @@ export default function App() {
               <Pressable disabled={orderBusy || !quote || quote.order_type !== orderType} onPress={submit} style={[styles.button,(orderBusy || !quote || quote.order_type !== orderType)&&styles.disabled]}><Text style={styles.buttonText}>{orderBusy ? 'جاري تأكيد الطلب...' : orderType === 'passenger' ? 'أكد واطلب مشوارك ←' : 'أكد واطلب التوصيل ←'}</Text></Pressable>
               <Text style={styles.note}>السعر والمسافة محسوبان من مسار الطريق وإعدادات التسعير الحالية. الدفع نقدًا.</Text>
               </View>
+              </>
             )}
           </>
         )}
