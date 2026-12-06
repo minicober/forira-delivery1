@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Audio } from 'expo-av';
+import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal, Image } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
@@ -60,12 +61,48 @@ export default function App() {
     } catch { customerAlertBusy.current = false; }
   }
   const [captainContact, setCaptainContact] = useState<any>(null);
+  const [customerAvatar, setCustomerAvatar] = useState<string | null>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [mapExpanded, setMapExpanded] = useState(false);
   const [driverRating, setDriverRating] = useState(5);
   const [ratingSent, setRatingSent] = useState(false);
   const [ratingBusy, setRatingBusy] = useState(false);
 
+  useEffect(() => {
+    let alive = true;
+    if (!supabase || !session) { setCustomerAvatar(null); return; }
+    supabase.from('profiles').select('avatar_url').eq('id', session.user.id).maybeSingle()
+      .then(({ data, error }) => {
+        if (!alive) return;
+        if (error) console.warn('Customer profile photo load failed:', error.message);
+        setCustomerAvatar(data?.avatar_url || null);
+      });
+    return () => { alive = false; };
+  }, [session]);
+
+  async function changeCustomerPhoto() {
+    if (!supabase || !session || avatarBusy) return;
+    setAvatarBusy(true);
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) { Alert.alert('إذن الصور مطلوب', 'اسمح لتطبيق FORIRA بالوصول إلى الصور لاختيار صورتك.'); return; }
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.82 });
+      if (result.canceled || !result.assets?.[0]?.uri) return;
+      const response = await fetch(result.assets[0].uri);
+      const blob = await response.blob();
+      if (blob.size > 5 * 1024 * 1024) throw new Error('حجم الصورة أكبر من 5 ميجابايت.');
+      const path = session.user.id + '/customer-' + Date.now() + '.jpg';
+      const { error: uploadError } = await supabase.storage.from('forira-driver-photos').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+      if (uploadError) throw uploadError;
+      const { data } = supabase.storage.from('forira-driver-photos').getPublicUrl(path);
+      const { error: saveError } = await supabase.rpc('forira_set_customer_avatar', { p_avatar_url: data.publicUrl });
+      if (saveError) throw saveError;
+      setCustomerAvatar(data.publicUrl);
+      Alert.alert('تم تحديث الصورة', 'صورتك ستظهر للكابتن في الطلبات النشطة.');
+    } catch (error) { Alert.alert('تعذر تحديث الصورة', error instanceof Error ? error.message : 'حاول مرة أخرى.'); }
+    finally { setAvatarBusy(false); }
+  }
   useEffect(() => {
     if (!supabase || !session) return;
     registerForiraPush(supabase, session.user.id, 'customer').catch(error => console.warn('FORIRA push registration failed:', error));
@@ -428,8 +465,10 @@ export default function App() {
         ) : (
           <>
             <View style={styles.accountRow}>
-              <View style={styles.avatar}><Text style={styles.avatarText}>👋</Text></View>
-              <View style={styles.accountInfo}><Text style={styles.welcome}>أهلاً بيك</Text><Text style={styles.accountText} numberOfLines={1}>{session.user.email}</Text></View>
+              <Pressable onPress={changeCustomerPhoto} disabled={avatarBusy} style={styles.avatar}>
+                {customerAvatar ? <Image source={{uri:customerAvatar}} style={{width:54,height:54,borderRadius:27}} /> : <Text style={styles.avatarText}>👋</Text>}
+              </Pressable>
+              <View style={styles.accountInfo}><Text style={styles.welcome}>أهلاً بيك</Text><Text style={styles.accountText} numberOfLines={1}>{session.user.email}</Text><Pressable onPress={changeCustomerPhoto} disabled={avatarBusy}><Text style={styles.switchText}>{avatarBusy?'جاري رفع الصورة...':customerAvatar?'تغيير صورتك الشخصية':'إضافة صورتك الشخصية'}</Text></Pressable></View>
               <Pressable onPress={handleSignOut}><Text style={styles.signOut}>خروج</Text></Pressable>
             </View>
             {userRole === 'admin' ? (
