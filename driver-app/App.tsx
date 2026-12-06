@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Audio } from 'expo-av';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system/legacy';
+import { decode } from 'base64-arraybuffer';
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal, Image, Linking } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { StatusBar } from 'expo-status-bar';
@@ -295,26 +297,41 @@ export default function App() {
 
 
   async function changeDriverPhoto() {
-    if (!supabase || !session) return;
+    if (!supabase || !session || busy) return;
+    setBusy(true);
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) throw new Error('اسمح للتطبيق بالوصول إلى الصور لاختيار صورة الكابتن.');
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1,1], quality: 0.82 });
+      if (!permission.granted) throw new Error('اسمح للتطبيق بالوصول إلى الصور من إعدادات الهاتف.');
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.85,
+        exif: false
+      });
       if (result.canceled || !result.assets?.[0]?.uri) return;
-      setBusy(true);
-      const response = await fetch(result.assets[0].uri);
-      const blob = await response.blob();
-      const path = session.user.id + '/avatar-' + Date.now() + '.jpg';
-      const { error: uploadError } = await supabase.storage.from('forira-driver-photos').upload(path, blob, { contentType: 'image/jpeg', upsert: true });
+      const asset = result.assets[0];
+      const base64 = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.Base64 });
+      if (!base64) throw new Error('لم أستطع قراءة الصورة المختارة. جرّب صورة أخرى.');
+      const mime = asset.mimeType === 'image/png' ? 'image/png' : asset.mimeType === 'image/webp' ? 'image/webp' : 'image/jpeg';
+      const extension = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+      const path = session.user.id + '/avatar-' + Date.now() + '.' + extension;
+      const bytes = decode(base64);
+      const { error: uploadError } = await supabase.storage.from('forira-driver-photos').upload(path, bytes, {
+        contentType: mime, upsert: false, cacheControl: '3600'
+      });
       if (uploadError) throw uploadError;
-      const { data } = supabase.storage.from('forira-driver-photos').getPublicUrl(path);
-      const { error } = await supabase.from('driver_profiles').update({ avatar_url: data.publicUrl }).eq('user_id', session.user.id);
-      if (error) throw error;
-      const { data: fresh } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type, avatar_url').eq('user_id', session.user.id).maybeSingle();
-      setProfile(fresh);
-      Alert.alert('تم تحديث الصورة', 'صورتك ستظهر للعميل عند قبول الرحلة.');
-    } catch (e) { Alert.alert('تعذر تحديث الصورة', e instanceof Error ? e.message : 'حاول مرة أخرى.'); }
-    finally { setBusy(false); }
+      const { data: publicData } = supabase.storage.from('forira-driver-photos').getPublicUrl(path);
+      const { data: updated, error: updateError } = await supabase.from('driver_profiles')
+        .update({ avatar_url: publicData.publicUrl })
+        .eq('user_id', session.user.id)
+        .select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type, avatar_url')
+        .maybeSingle();
+      if (updateError) throw updateError;
+      if (!updated) throw new Error('الصورة اترفعت لكن لم يتم حفظها في ملف الكابتن. راجع صلاحيات الملف الشخصي.');
+      setProfile(updated);
+      Alert.alert('تم تحديث الصورة', 'تم حفظ صورتك الجديدة بنجاح.');
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      Alert.alert('تعذر تحديث الصورة', message + '\n\nتأكد من الإنترنت وصلاحية الصور، ثم حاول مرة أخرى.');
+    } finally { setBusy(false); }
   }
 
   async function cancelAssignedOrder(orderId: string) {
