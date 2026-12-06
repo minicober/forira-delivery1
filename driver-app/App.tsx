@@ -161,7 +161,7 @@ export default function App() {
       await loadAssignedOrders();
       const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type').eq('user_id', session!.user.id).maybeSingle();
       setProfile(data);
-    } catch (e) { Alert.alert('تعذر تحديث الطلب', e instanceof Error ? e.message : 'حاول مرة أخرى'); }
+    } catch (e) { console.error('FORIRA advanceOrder failed:', e); const err = e as any; const detail = err?.message || err?.details || err?.hint || err?.code || (typeof e === 'string' ? e : 'خطأ غير معروف من التطبيق'); Alert.alert('تعذر تحديث الطلب', String(detail)); }
     finally { setBusy(false); }
   }
 
