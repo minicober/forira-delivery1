@@ -60,6 +60,7 @@ export default function App() {
   const [plate, setPlate] = useState('');
   const [driverType, setDriverType] = useState('independent');
   const [profile, setProfile] = useState<any>(null);
+  const [ratingSummary, setRatingSummary] = useState({ average: 0, count: 0 });
   const [orders, setOrders] = useState<any[]>([]);
   const [availableOrders, setAvailableOrders] = useState<any[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
@@ -97,6 +98,10 @@ export default function App() {
     if (!session || !supabase) { setProfile(null); return; }
     supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type, avatar_url')
       .eq('user_id', session.user.id).maybeSingle().then(({ data }) => setProfile(data));
+    supabase.from('driver_ratings').select('rating').eq('driver_id', session.user.id).then(({ data }) => {
+      const values = (data || []).map((item: any) => Number(item.rating)).filter((n: number) => n >= 1 && n <= 5);
+      setRatingSummary({ average: values.length ? values.reduce((a: number,b: number)=>a+b,0)/values.length : 0, count: values.length });
+    });
   }, [session]);
 
   async function loadAssignedOrders() {
@@ -360,7 +365,7 @@ export default function App() {
         <Text style={s.nextText}>{profile.is_available ? 'أنت متاح حاليًا لاستقبال طلب واحد.' : 'أنت غير متاح لاستقبال طلبات جديدة.'}</Text>
         <Pressable disabled={busy} onPress={()=>setAvailability(!profile.is_available)} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{profile.is_available?'إيقاف استقبال الطلبات':'أنا متاح — استقبال الطلبات'}</Text></Pressable>
       </View>}
-      <View style={s.statsRow}><View style={s.statCard}><Text style={s.statIcon}>🛵</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>طلبات اليوم</Text></View><View style={s.statCard}><Text style={s.statIcon}>⭐</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>التقييم</Text></View><View style={s.statCard}><Text style={s.statIcon}>💰</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>المحفظة</Text></View></View>
+      <View style={s.statsRow}><View style={s.statCard}><Text style={s.statIcon}>🛵</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>طلبات اليوم</Text></View><View style={s.statCard}><Text style={s.statIcon}>⭐</Text><Text style={s.statValue}>{ratingSummary.count ? ratingSummary.average.toFixed(1) : "—"}</Text><Text style={s.statLabel}>⭐ التقييم ({ratingSummary.count})</Text></View><View style={s.statCard}><Text style={s.statIcon}>💰</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>المحفظة</Text></View></View>
       <View style={s.nextCard}>
         <View style={s.ordersHeader}><Text style={s.nextTitle}>طلبات متاحة للاستلام</Text><Pressable onPress={loadAssignedOrders} disabled={ordersLoading} style={s.refreshButton}><Text style={s.refreshText}>{ordersLoading?'جاري التحديث…':'تحديث ↻'}</Text></Pressable></View>
         {profile.verification_status !== 'approved' ? <Text style={s.nextText}>طلبات التوصيل هتظهر بعد اعتماد حسابك من الإدارة.</Text> : !profile.is_available ? <Text style={s.nextText}>أنت مش متاح حاليًا لاستقبال طلب جديد. سلّم الطلب الحالي أولًا أو اطلب من الإدارة تفعيلك.</Text> : availableOrders.length === 0 ? <Text style={s.nextText}>لا توجد طلبات متاحة حاليًا. اضغط تحديث لاحقًا.</Text> : availableOrders.map(order => <View key={order.id} style={s.orderItem}>
