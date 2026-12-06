@@ -17,7 +17,9 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [isSignUp, setIsSignUp] = useState(false);
+  const [authMethod, setAuthMethod] = useState<'email'|'phone'>('email');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [pickup, setPickup] = useState('');
@@ -262,27 +264,50 @@ export default function App() {
     }
   }
 
+  function normalizedEgyptianPhone(value: string) {
+    const digits = value.replace(/[^0-9]/g, '');
+    if (digits.startsWith('0020')) return '+' + digits.slice(2);
+    if (digits.startsWith('20')) return '+' + digits;
+    if (digits.startsWith('0')) return '+2' + digits;
+    return '+' + digits;
+  }
+
   async function handleAuth() {
     if (!supabase) {
       Alert.alert('قاعدة البيانات غير مربوطة', 'يلزم إعداد رابط Supabase والمفتاح العام داخل بيئة التطبيق أولاً.');
       return;
     }
-    if (!email.trim() || password.length < 6) {
-      Alert.alert('راجع البيانات', 'اكتب البريد الإلكتروني وكلمة مرور لا تقل عن 6 أحرف.');
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPhone = normalizedEgyptianPhone(phone);
+    if ((authMethod === 'email' && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cleanEmail)) ||
+        (authMethod === 'phone' && !/^\\+201[0125][0-9]{8}$/.test(cleanPhone)) || password.length < 6) {
+      Alert.alert('راجع البيانات', authMethod === 'email'
+        ? 'اكتب بريدًا إلكترونيًا صحيحًا وكلمة مرور لا تقل عن 6 أحرف.'
+        : 'اكتب رقم موبايل مصري صحيحًا مثل 01012345678 وكلمة مرور لا تقل عن 6 أحرف.');
       return;
     }
     setAuthBusy(true);
     try {
       if (isSignUp) {
-        const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+        const credentials = authMethod === 'email'
+          ? { email: cleanEmail, password }
+          : { phone: cleanPhone, password };
+        const { data, error } = await supabase.auth.signUp(credentials);
         if (error) throw error;
-        if (data.session) Alert.alert('تم إنشاء الحساب', 'حسابك جاهز لتسجيل الدخول.');
-        else {
-          Alert.alert('راجع بريدك الإلكتروني', 'تم إنشاء الحساب. افتح رسالة التأكيد ثم ارجع وسجّل الدخول.');
+        if (data.session) {
+          Alert.alert('تم إنشاء الحساب', 'حسابك جاهز للاستخدام.');
+        } else {
+          Alert.alert(authMethod === 'email' ? 'تأكيد البريد الإلكتروني' : 'تأكيد رقم الموبايل',
+            authMethod === 'email'
+              ? 'تم إنشاء الحساب. افتح رسالة التأكيد ثم ارجع وسجّل الدخول.'
+              : 'تم إنشاء الحساب. أدخل كود التأكيد المرسل برسالة SMS من شاشة تأكيد الحساب في إعدادات Supabase ثم سجّل الدخول.');
           setIsSignUp(false);
         }
       } else {
-        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        const credentials = authMethod === 'email'
+          ? { email: cleanEmail, password }
+          : { phone: cleanPhone, password };
+        const { error } = await supabase.auth.signInWithPassword(credentials);
         if (error) throw error;
       }
     } catch (error) {
@@ -292,6 +317,7 @@ export default function App() {
 
   async function forgotPassword() {
     if (!supabase) return Alert.alert('قاعدة البيانات غير مربوطة', 'تعذر الاتصال بقاعدة البيانات.');
+    if (authMethod !== 'email') return Alert.alert('استعادة كلمة المرور', 'لاستعادة حساب الموبايل، استخدم دعم التطبيق أو فعّل استعادة كلمة المرور عبر SMS من إعدادات المصادقة.');
     if (!email.trim()) return Alert.alert('اكتب البريد الإلكتروني', 'اكتب البريد المسجل في حسابك أولاً.');
     setAuthBusy(true);
     try {
@@ -450,14 +476,24 @@ export default function App() {
           <View style={styles.card}>
             <Text style={styles.eyebrow}>أهلاً بيك في فوريرا</Text>
             <Text style={styles.title}>{isSignUp ? 'حساب جديد في خطوات بسيطة' : 'سجّل دخولك وابدأ'}</Text>
-            <Text style={styles.label}>البريد الإلكتروني</Text>
-            <TextInput value={email} onChangeText={setEmail} placeholder="name@example.com" placeholderTextColor="#98A5AC" style={styles.input} autoCapitalize="none" keyboardType="email-address" textAlign="left" />
+            <View style={styles.authMethods}>
+              <Pressable onPress={()=>setAuthMethod('email')} style={[styles.authMethod,authMethod==='email'&&styles.authMethodActive]}><Text style={[styles.authMethodText,authMethod==='email'&&styles.authMethodTextActive]}>البريد الإلكتروني</Text></Pressable>
+              <Pressable onPress={()=>setAuthMethod('phone')} style={[styles.authMethod,authMethod==='phone'&&styles.authMethodActive]}><Text style={[styles.authMethodText,authMethod==='phone'&&styles.authMethodTextActive]}>رقم الموبايل</Text></Pressable>
+            </View>
+            {authMethod==='email' ? <>
+              <Text style={styles.label}>البريد الإلكتروني</Text>
+              <TextInput value={email} onChangeText={setEmail} placeholder="name@example.com" placeholderTextColor="#98A5AC" style={styles.input} autoCapitalize="none" keyboardType="email-address" textAlign="left" />
+            </> : <>
+              <Text style={styles.label}>رقم الموبايل المصري</Text>
+              <TextInput value={phone} onChangeText={setPhone} placeholder="01012345678 أو +201012345678" placeholderTextColor="#98A5AC" style={styles.input} keyboardType="phone-pad" textAlign="left" />
+              <Text style={styles.authHint}>هنستخدم رقمك بصيغة مصر الدولية +20.</Text>
+            </>}
             <Text style={styles.label}>كلمة المرور</Text>
             <TextInput value={password} onChangeText={setPassword} placeholder="6 أحرف على الأقل" placeholderTextColor="#98A5AC" style={styles.input} secureTextEntry textAlign="right" />
             <Pressable disabled={authBusy || !isSupabaseConfigured} onPress={handleAuth} style={[styles.button, (authBusy || !isSupabaseConfigured) && styles.disabled]}>
               <Text style={styles.buttonText}>{authBusy ? 'جاري التنفيذ...' : isSignUp ? 'إنشاء حساب' : 'دخول إلى حسابي'}</Text>
             </Pressable>
-            {!isSignUp && <Pressable disabled={authBusy || !isSupabaseConfigured} onPress={forgotPassword} style={styles.switchButton}><Text style={styles.switchText}>نسيت كلمة المرور؟</Text></Pressable>}
+            {!isSignUp && authMethod==='email' && <Pressable disabled={authBusy || !isSupabaseConfigured} onPress={forgotPassword} style={styles.switchButton}><Text style={styles.switchText}>نسيت كلمة المرور؟</Text></Pressable>}
             <Pressable onPress={() => setIsSignUp(!isSignUp)} style={styles.switchButton}>
               <Text style={styles.switchText}>{isSignUp ? 'عندي حساب بالفعل — تسجيل الدخول' : 'لسه جديد؟ أنشئ حسابك'}</Text>
             </Pressable>
@@ -469,7 +505,7 @@ export default function App() {
               <Pressable onPress={changeCustomerPhoto} disabled={avatarBusy} style={styles.avatar}>
                 {customerAvatar ? <Image source={{uri:customerAvatar}} style={{width:54,height:54,borderRadius:27}} /> : <Text style={styles.avatarText}>👋</Text>}
               </Pressable>
-              <View style={styles.accountInfo}><Text style={styles.welcome}>أهلاً بيك</Text><Text style={styles.accountText} numberOfLines={1}>{session.user.email}</Text><Pressable onPress={changeCustomerPhoto} disabled={avatarBusy}><Text style={styles.switchText}>{avatarBusy?'جاري رفع الصورة...':customerAvatar?'تغيير صورتك الشخصية':'إضافة صورتك الشخصية'}</Text></Pressable></View>
+              <View style={styles.accountInfo}><Text style={styles.welcome}>أهلاً بيك</Text><Text style={styles.accountText} numberOfLines={1}>{session.user.email || session.user.phone || 'حساب عميل'}</Text><Pressable onPress={changeCustomerPhoto} disabled={avatarBusy}><Text style={styles.switchText}>{avatarBusy?'جاري رفع الصورة...':customerAvatar?'تغيير صورتك الشخصية':'إضافة صورتك الشخصية'}</Text></Pressable></View>
               <Pressable onPress={handleSignOut}><Text style={styles.signOut}>خروج</Text></Pressable>
             </View>
             {userRole === 'admin' ? (
@@ -611,10 +647,11 @@ const styles = StyleSheet.create({
   card:{backgroundColor:'#FFFFFF',borderRadius:24,padding:18,borderWidth:1,borderColor:'#E5EDF2',elevation:2,shadowColor:'#19384A',shadowOpacity:0.045,shadowRadius:10,shadowOffset:{width:0,height:3}},
   eyebrow:{color:ORANGE,fontSize:12,fontWeight:'900',textAlign:'right',marginBottom:5},
   title:{fontSize:22,fontWeight:'900',color:'#18324B',textAlign:'right',marginBottom:14},
+  authMethods:{flexDirection:'row',gap:9,marginBottom:8},authMethod:{flex:1,padding:13,borderRadius:13,backgroundColor:'#F1F6F8',alignItems:'center',borderWidth:1,borderColor:'#DDE8ED'},authMethodActive:{backgroundColor:'#18324B',borderColor:'#18324B'},authMethodText:{fontSize:13,fontWeight:'900',color:'#29465C'},authMethodTextActive:{color:'#FFFFFF'},authHint:{fontSize:11,color:'#647782',textAlign:'right',marginTop:6},
   label:{fontSize:13,fontWeight:'800',color:'#29465C',textAlign:'right',marginBottom:7,marginTop:12},
   input:{borderWidth:1,borderColor:'#DCE6EC',borderRadius:15,padding:14,fontSize:14,color:'#18324B',backgroundColor:'#F9FBFC'},
   multiline:{minHeight:76,textAlignVertical:'top'},
-  mapIntro:{fontSize:14,fontWeight:'900',color:'#18324B',textAlign:'right',marginBottom:10},mapActions:{flexDirection:'row',gap:9,marginBottom:10},mapChoice:{flex:1,padding:16,borderRadius:16,backgroundColor:'#F1F6F8',alignItems:'center',borderWidth:1,borderColor:'#DDE8ED',minHeight:64,justifyContent:'center'},mapChoiceActive:{backgroundColor:'#00A896',borderColor:'#00A896'},mapChoiceText:{fontSize:14,fontWeight:'900',color:'#29465C'},mapChoiceTextActive:{color:'#10264B'},mapHero:{height:390,marginHorizontal:-14,marginTop:-14,marginBottom:-72,position:'relative',overflow:'hidden',backgroundColor:'#14283D'},mapHeroWeb:{flex:1},mapHeroShade:{position:'absolute',top:18,left:20,right:20,alignItems:'flex-end'},mapHeroTitle:{color:'#FFFFFF',fontSize:27,fontWeight:'900',letterSpacing:2,textShadowColor:'#071521',textShadowRadius:8},mapHeroSubtitle:{color:'#D8F5F0',fontSize:13,fontWeight:'800',textShadowColor:'#071521',textShadowRadius:8},mainCardOverlap:{marginTop:0,zIndex:2,elevation:8},expandMapButton:{backgroundColor:'#EAF3F5',borderRadius:13,padding:13,alignItems:'center',marginTop:9,borderWidth:1,borderColor:'#DCE6EB'},expandMapText:{color:'#18324B',fontWeight:'900',fontSize:14},fullMapScreen:{flex:1,backgroundColor:'#F3F7FA'},fullMapHeader:{height:58,backgroundColor:NAVY,flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:14},fullMapTitle:{color:'#fff',fontSize:16,fontWeight:'900'},closeMapButton:{backgroundColor:ORANGE,paddingHorizontal:13,paddingVertical:9,borderRadius:10},closeMapText:{color:'#fff',fontWeight:'900'},fullMapActions:{flexDirection:'row',gap:9,padding:10,backgroundColor:'#fff'},fullMapWeb:{flex:1},fullMapLocation:{margin:10,padding:13,backgroundColor:'#EAF5EF',borderRadius:12,alignItems:'center'},fullMapHint:{textAlign:'center',fontSize:11,color:'#647782',paddingBottom:8},pickupAuto:{backgroundColor:'#F0F8F3',borderRadius:14,padding:14,marginTop:10,borderWidth:1,borderColor:'#DCEFE3'},pickupAutoTitle:{fontSize:13,fontWeight:'900',color:'#167348',textAlign:'right'},pickupAutoText:{fontSize:12,color:'#355B48',textAlign:'right',marginTop:5},locationButton:{alignSelf:'stretch',padding:12,backgroundColor:'#E2F5F1',borderRadius:12,marginTop:9,alignItems:'center'},locationButtonText:{color:'#087F73',fontWeight:'900',fontSize:13},
+  mapIntro:{fontSize:14,fontWeight:'900',color:'#18324B',textAlign:'right',marginBottom:10},mapActions:{flexDirection:'row',gap:9,marginBottom:10},mapChoice:{flex:1,padding:16,borderRadius:16,backgroundColor:'#F1F6F8',alignItems:'center',borderWidth:1,borderColor:'#DDE8ED',minHeight:64,justifyContent:'center'},mapChoiceActive:{backgroundColor:'#00A896',borderColor:'#00A896'},mapChoiceText:{fontSize:14,fontWeight:'900',color:'#29465C'},mapChoiceTextActive:{color:'#10264B'},mapHero:{height:430,marginHorizontal:-14,marginTop:-14,marginBottom:-72,position:'relative',overflow:'hidden',backgroundColor:'#14283D'},mapHeroWeb:{flex:1},mapHeroShade:{position:'absolute',top:18,left:20,right:20,alignItems:'flex-end'},mapHeroTitle:{color:'#FFFFFF',fontSize:27,fontWeight:'900',letterSpacing:2,textShadowColor:'#071521',textShadowRadius:8},mapHeroSubtitle:{color:'#D8F5F0',fontSize:13,fontWeight:'800',textShadowColor:'#071521',textShadowRadius:8},mainCardOverlap:{marginTop:0,zIndex:2,elevation:8},expandMapButton:{backgroundColor:'#EAF3F5',borderRadius:13,padding:13,alignItems:'center',marginTop:9,borderWidth:1,borderColor:'#DCE6EB'},expandMapText:{color:'#18324B',fontWeight:'900',fontSize:14},fullMapScreen:{flex:1,backgroundColor:'#F3F7FA'},fullMapHeader:{height:58,backgroundColor:NAVY,flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:14},fullMapTitle:{color:'#fff',fontSize:16,fontWeight:'900'},closeMapButton:{backgroundColor:ORANGE,paddingHorizontal:13,paddingVertical:9,borderRadius:10},closeMapText:{color:'#fff',fontWeight:'900'},fullMapActions:{flexDirection:'row',gap:9,padding:10,backgroundColor:'#fff'},fullMapWeb:{flex:1},fullMapLocation:{margin:10,padding:13,backgroundColor:'#EAF5EF',borderRadius:12,alignItems:'center'},fullMapHint:{textAlign:'center',fontSize:11,color:'#647782',paddingBottom:8},pickupAuto:{backgroundColor:'#F0F8F3',borderRadius:14,padding:14,marginTop:10,borderWidth:1,borderColor:'#DCEFE3'},pickupAutoTitle:{fontSize:13,fontWeight:'900',color:'#167348',textAlign:'right'},pickupAutoText:{fontSize:12,color:'#355B48',textAlign:'right',marginTop:5},locationButton:{alignSelf:'stretch',padding:12,backgroundColor:'#E2F5F1',borderRadius:12,marginTop:9,alignItems:'center'},locationButtonText:{color:'#087F73',fontWeight:'900',fontSize:13},
   button:{backgroundColor:ORANGE,borderRadius:16,padding:17,alignItems:'center',marginTop:18,elevation:2,shadowColor:ORANGE,shadowOpacity:0.18,shadowRadius:8,shadowOffset:{width:0,height:4}},
   cancelOrderButton:{backgroundColor:'#FFF0F0',borderWidth:1,borderColor:'#E7A4A4',borderRadius:13,padding:13,alignItems:'center',marginTop:12},cancelOrderText:{color:'#B42318',fontSize:14,fontWeight:'900'},
   disabled:{opacity:0.45},
