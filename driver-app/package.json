@@ -23,7 +23,8 @@
     "expo-notifications": "~0.32.17",
     "expo-constants": "~18.0.14",
     "expo-device": "~8.0.10",
-    "base64-arraybuffer": "^1.0.2"
+    "base64-arraybuffer": "^1.0.2",
+    "expo-file-system": "~19.0.21"
   },
   "devDependencies": {
     "@types/react": "~19.1.10",
