@@ -2,14 +2,14 @@
   "expo": {
     "name": "FORIRA كابتن",
     "slug": "forira-driver",
-    "version": "1.0.5",
+    "version": "1.0.6",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "icon": "./assets/icon.png",
     "android": {
       "package": "com.forira.driver",
-      "versionCode": 6,
+      "versionCode": 7,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#FFFFFF"
@@ -27,6 +27,12 @@
           "icon": "./assets/icon.png",
           "color": "#FF6B4A",
           "defaultChannel": "forira-orders"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "اسمح لتطبيق FORIRA باختيار صورة ملف الكابتن."
         }
       ]
     ]
