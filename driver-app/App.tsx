@@ -336,6 +336,7 @@ export default function App() {
 
   async function changeDriverPhoto() {
     if (!supabase || !session || busy) return;
+    const client = supabase;
     setBusy(true);
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -352,23 +353,22 @@ export default function App() {
       const extension = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
       const path = session.user.id + '/avatar-' + Date.now() + '.' + extension;
       const bytes = decode(base64);
-      const { error: uploadError } = await supabase.storage.from('forira-driver-photos').upload(path, bytes, {
+      const { error: uploadError } = await client.storage.from('forira-driver-photos').upload(path, bytes, {
         contentType: mime, upsert: false, cacheControl: '3600'
       });
       if (uploadError) throw uploadError;
-      const { data: publicData } = supabase.storage.from('forira-driver-photos').getPublicUrl(path);
-      const { data: updated, error: updateError } = await supabase.from('driver_profiles')
-        .update({ avatar_url: publicData.publicUrl })
-        .eq('user_id', session.user.id)
-        .select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type, avatar_url')
-        .maybeSingle();
+      const { data: publicData } = client.storage.from('forira-driver-photos').getPublicUrl(path);
+      const { data: savedUrl, error: updateError } = await client.rpc('forira_update_driver_avatar', {
+        p_avatar_url: publicData.publicUrl
+      });
       if (updateError) throw updateError;
-      if (!updated) throw new Error('الصورة اترفعت لكن لم يتم حفظها في ملف الكابتن. راجع صلاحيات الملف الشخصي.');
-      setProfile(updated);
+      if (!savedUrl) throw new Error('تم رفع الصورة لكن لم يرجع رابط الحفظ. حاول مرة أخرى.');
+      setProfile((current: any) => current ? { ...current, avatar_url: savedUrl } : current);
       Alert.alert('تم تحديث الصورة', 'تم حفظ صورتك الجديدة بنجاح.');
     } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      Alert.alert('تعذر تحديث الصورة', message + '\n\nتأكد من الإنترنت وصلاحية الصور، ثم حاول مرة أخرى.');
+      const err = e as any;
+      const message = err?.message || err?.details || err?.hint || err?.code || String(e);
+      Alert.alert('تعذر تحديث الصورة', String(message) + '\n\nتأكد من الإنترنت وصلاحية الصور، ثم حاول مرة أخرى.');
     } finally { setBusy(false); }
   }
 
