@@ -226,7 +226,8 @@ export default function App() {
   useEffect(() => {
     const status = activeOrder?.status;
     const previous = previousOrderStatus.current;
-    if (status && previous && status !== previous && status === 'cancelled' && activeOrder?.cancellation_reason === 'no_captain_timeout') { Alert.alert('تم إلغاء الطلب تلقائيًا', 'لم يقبل أي كابتن الطلب خلال 10 دقائق، لذلك تم إلغاؤه. يمكنك إنشاء طلب جديد.'); }\n    if (status && previous && status !== previous && ['accepted','arrived_pickup','arrived_dropoff'].includes(status)) {
+    if (status && previous && status !== previous && status === 'cancelled' && activeOrder?.cancellation_reason === 'no_captain_timeout') { Alert.alert('تم إلغاء الطلب تلقائيًا', 'لم يقبل أي كابتن الطلب خلال 10 دقائق، لذلك تم إلغاؤه. يمكنك إنشاء طلب جديد.'); }
+    if (status && previous && status !== previous && ['accepted','arrived_pickup','arrived_dropoff'].includes(status)) {
       void playCustomerStatusAlert();
       const message = status === 'accepted' ? 'الكابتن قبل طلبك وهو في طريقه إليك.' : status === 'arrived_pickup' ? 'الكابتن وصل إلى نقطة الاستلام.' : 'الكابتن وصل إلى نقطة التسليم.';
       Alert.alert('تحديث من الكابتن', message);
