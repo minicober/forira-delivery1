@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Audio } from 'expo-av';
-import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal } from 'react-native';
+import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal, Image } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
 import * as Location from 'expo-location';
@@ -62,6 +62,9 @@ export default function App() {
   const [captainContact, setCaptainContact] = useState<any>(null);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [mapExpanded, setMapExpanded] = useState(false);
+  const [driverRating, setDriverRating] = useState(5);
+  const [ratingSent, setRatingSent] = useState(false);
+  const [ratingBusy, setRatingBusy] = useState(false);
 
   useEffect(() => {
     if (!supabase || !session) return;
@@ -319,6 +322,19 @@ export default function App() {
     ]);
   }
 
+
+  async function submitDriverRating() {
+    if (!supabase || !activeOrder?.id || ratingBusy || ratingSent) return;
+    setRatingBusy(true);
+    try {
+      const { error } = await supabase.rpc('forira_rate_driver', { p_order_id: activeOrder.id, p_rating: driverRating, p_comment: null });
+      if (error) throw error;
+      setRatingSent(true);
+      Alert.alert('شكرًا لتقييمك', 'تم تسجيل تقييم الكابتن بنجاح.');
+    } catch (error) { Alert.alert('تعذر إرسال التقييم', error instanceof Error ? error.message : 'حاول مرة أخرى.'); }
+    finally { setRatingBusy(false); }
+  }
+
   async function calculateQuote() {
     if (!supabase || !session) { Alert.alert('سجّل الدخول أولاً', 'لازم تكون مسجل دخولك لحساب السعر.'); return; }
     if (!pickupPoint || !dropoffPoint || !pickup.trim() || !dropoff.trim()) { Alert.alert('اختار العنوانين', 'اكتب العنوانين واختار كل عنوان من الاقتراحات أو حدده من الخريطة.'); return; }
@@ -458,10 +474,11 @@ export default function App() {
                 <View pointerEvents="none" style={styles.mapHeroShade}><Text style={styles.mapHeroTitle}>FORIRA</Text><Text style={styles.mapHeroSubtitle}>مشوارك يبدأ من هنا</Text></View>
               </View>
               <View style={[styles.card,styles.mainCardOverlap]}>
+                {activeOrder?.status === 'delivered' && <View style={styles.orderStatusCard}><Text style={styles.title}>قيّم الكابتن</Text><Text style={styles.mapIntro}>تقييمك يساعدنا نحسّن الخدمة</Text><View style={{flexDirection:'row',justifyContent:'center',gap:12,marginVertical:10}}>{[1,2,3,4,5].map(n=><Pressable key={n} disabled={ratingSent} onPress={()=>setDriverRating(n)}><Text style={{fontSize:34,color:n<=driverRating?'#F5B400':'#B8C2C8'}}>★</Text></Pressable>)}</View>{ratingSent ? <Text style={styles.mapIntro}>✓ تم تسجيل تقييمك، شكرًا لك.</Text> : <Pressable disabled={ratingBusy} onPress={submitDriverRating} style={[styles.button,ratingBusy&&styles.disabled]}><Text style={styles.buttonText}>{ratingBusy?'جاري إرسال التقييم...':'إرسال التقييم'}</Text></Pressable>}</View>}
                 {activeOrder && activeOrder.status !== 'delivered' && activeOrder.status !== 'cancelled' && <View style={styles.orderStatusCard}>
                   <Text style={styles.title}>متابعة آخر طلب</Text>
                   <Text style={styles.mapIntro}>الحالة: {activeOrder.status === 'pending' ? 'في انتظار قبول كابتن' : activeOrder.status === 'accepted' ? 'الكابتن قبل الطلب' : activeOrder.status === 'arrived_pickup' ? 'الكابتن وصل لمكان الاستلام' : activeOrder.status === 'picked_up' ? 'تم الاستلام وفي الطريق للتسليم' : activeOrder.status === 'arrived_dropoff' ? 'الكابتن وصل لمكان التسليم' : 'تم إتمام الرحلة'}</Text>
-                  {!!captainContact?.phone && <Text style={styles.mapIntro}>هاتف الكابتن: {captainContact.phone}</Text>}
+                  {!!captainContact?.photo_url && <View style={{flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:10,marginVertical:8}}><Image source={{uri:captainContact.photo_url}} style={{width:58,height:58,borderRadius:29}} /><View style={{flex:1}}><Text style={styles.mapIntro}>{captainContact.name || 'كابتن فوريرا'}</Text><Text style={styles.mapIntro}>⭐ {Number(captainContact.average_rating || 0).toFixed(1)} ({captainContact.rating_count || 0} تقييم)</Text></View></View>}{!!captainContact?.phone && <Text style={styles.mapIntro}>هاتف الكابتن: {captainContact.phone}</Text>}
                   {!captainContact?.phone && activeOrder.status === 'pending' && <Text style={styles.mapIntro}>سيظهر رقم الكابتن بعد قبول الطلب.</Text>}
                   {activeOrder.status === 'pending' && <Pressable disabled={cancelBusy} onPress={cancelPendingOrder} style={[styles.cancelOrderButton, cancelBusy && styles.disabled]}><Text style={styles.cancelOrderText}>{cancelBusy ? 'جاري إلغاء الرحلة...' : 'إلغاء الرحلة'}</Text></Pressable>}
                 </View>}
