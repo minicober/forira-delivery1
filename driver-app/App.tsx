@@ -63,6 +63,9 @@ export default function App() {
   const [ratingSummary, setRatingSummary] = useState({ average: 0, count: 0 });
   const [orders, setOrders] = useState<any[]>([]);
   const [availableOrders, setAvailableOrders] = useState<any[]>([]);
+  const [completedOrders, setCompletedOrders] = useState<any[]>([]);
+  const [completedFareTotal, setCompletedFareTotal] = useState(0);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [orderContacts, setOrderContacts] = useState<Record<string, any>>({});
   const seenAvailableOrderIds = useRef<Set<string> | null>(null);
@@ -103,6 +106,23 @@ export default function App() {
       setRatingSummary({ average: values.length ? values.reduce((a: number,b: number)=>a+b,0)/values.length : 0, count: values.length });
     });
   }, [session]);
+
+  async function loadCompletedHistory() {
+    if (!supabase || !session) return;
+    setHistoryLoading(true);
+    try {
+      const { data, error } = await supabase.from('delivery_orders')
+        .select('id, pickup_address, dropoff_address, delivery_fee, distance_km, created_at')
+        .eq('driver_id', session.user.id).eq('status', 'delivered')
+        .order('created_at', { ascending: false }).limit(100);
+      if (error) throw error;
+      const rows = data || [];
+      setCompletedOrders(rows);
+      setCompletedFareTotal(rows.reduce((sum: number, row: any) => sum + Number(row.delivery_fee || 0), 0));
+    } catch (e) {
+      Alert.alert('تعذر تحميل سجل الرحلات', e instanceof Error ? e.message : 'حاول مرة أخرى');
+    } finally { setHistoryLoading(false); }
+  }
 
   async function loadAssignedOrders() {
     if (!supabase || !session) return;
@@ -210,8 +230,10 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (session && profile?.verification_status === 'approved') loadAssignedOrders();
-    else { setOrders([]); setAvailableOrders([]); }
+    if (session && profile?.verification_status === 'approved') {
+      loadAssignedOrders();
+      loadCompletedHistory();
+    } else { setOrders([]); setAvailableOrders([]); setCompletedOrders([]); setCompletedFareTotal(0); }
   }, [session, profile?.verification_status]);
 
   useEffect(() => {
@@ -442,7 +464,7 @@ export default function App() {
         <Text style={s.nextText}>{profile.is_available ? 'أنت متاح حاليًا لاستقبال طلب واحد.' : 'أنت غير متاح لاستقبال طلبات جديدة.'}</Text>
         <Pressable disabled={busy} onPress={()=>setAvailability(!profile.is_available)} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{profile.is_available?'إيقاف استقبال الطلبات':'أنا متاح — استقبال الطلبات'}</Text></Pressable>
       </View>}
-      <View style={s.statsRow}><View style={s.statCard}><Text style={s.statIcon}>🛵</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>طلبات اليوم</Text></View><View style={s.statCard}><Text style={s.statIcon}>⭐</Text><Text style={s.statValue}>{ratingSummary.count ? ratingSummary.average.toFixed(1) : "—"}</Text><Text style={s.statLabel}>⭐ التقييم ({ratingSummary.count})</Text></View><View style={s.statCard}><Text style={s.statIcon}>💰</Text><Text style={s.statValue}>—</Text><Text style={s.statLabel}>المحفظة</Text></View></View>
+      <View style={s.statsRow}><View style={s.statCard}><Text style={s.statIcon}>🛵</Text><Text style={s.statValue}>{completedOrders.length}</Text><Text style={s.statLabel}>رحلات مكتملة</Text></View><View style={s.statCard}><Text style={s.statIcon}>⭐</Text><Text style={s.statValue}>{ratingSummary.count ? ratingSummary.average.toFixed(1) : "—"}</Text><Text style={s.statLabel}>التقييم ({ratingSummary.count})</Text></View><View style={s.statCard}><Text style={s.statIcon}>💰</Text><Text style={s.statValue}>{completedFareTotal.toFixed(0)} ج</Text><Text style={s.statLabel}>أجرة المكتمل</Text></View></View>
       <View style={s.nextCard}>
         <View style={s.ordersHeader}><Text style={s.nextTitle}>طلبات متاحة للاستلام</Text><Pressable onPress={loadAssignedOrders} disabled={ordersLoading} style={s.refreshButton}><Text style={s.refreshText}>{ordersLoading?'جاري التحديث…':'تحديث ↻'}</Text></Pressable></View>
         {profile.verification_status !== 'approved' ? <Text style={s.nextText}>طلبات التوصيل هتظهر بعد اعتماد حسابك من الإدارة.</Text> : !profile.is_available ? <Text style={s.nextText}>أنت مش متاح حاليًا لاستقبال طلب جديد. سلّم الطلب الحالي أولًا أو اطلب من الإدارة تفعيلك.</Text> : availableOrders.length === 0 ? <Text style={s.nextText}>لا توجد طلبات متاحة حاليًا. اضغط تحديث لاحقًا.</Text> : availableOrders.map(order => <View key={order.id} style={s.orderItem}>
@@ -465,6 +487,11 @@ export default function App() {
           <OrderMap order={order} currentCoords={currentCoords} />
           {(order.status === 'accepted' || order.status === 'arrived_pickup') && <Pressable disabled={busy} onPress={()=>cancelAssignedOrder(order.id)} style={[s.outline,busy&&s.dim]}><Text style={{color:'#B42318',fontWeight:'900'}}>إلغاء الرحلة</Text></Pressable>}{order.status === 'accepted' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_pickup')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة الاستلام</Text></Pressable> : order.status === 'arrived_pickup' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'picked_up')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{order.order_type === 'passenger' ? 'تأكيد ركوب العميل' : 'تأكيد استلام الطلب'}</Text></Pressable> : order.status === 'picked_up' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_dropoff')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة التسليم</Text></Pressable> : <Pressable disabled={busy} onPress={()=>Alert.alert('إنهاء الرحلة', 'هل وصلت وسلمت الطلب أو أنهيت مشوار الراكب بالفعل؟', [{text:'رجوع',style:'cancel'},{text:'نعم، إنهاء الرحلة',style:'destructive',onPress:()=>advanceOrder(order.id,'delivered')}])} style={[s.button,busy&&s.dim,{backgroundColor:'#16845B'}]}><Text style={s.buttonText}>إنهاء الرحلة ✓</Text></Pressable>}
         </View>)}
+      </View>
+      <View style={s.nextCard}>
+        <View style={s.ordersHeader}><Text style={s.nextTitle}>سجل الرحلات المكتملة</Text><Pressable onPress={loadCompletedHistory} disabled={historyLoading} style={s.refreshButton}><Text style={s.refreshText}>{historyLoading?'جاري التحميل…':'تحديث ↻'}</Text></Pressable></View>
+        <Text style={s.nextText}>إجمالي أجرة الرحلات المكتملة فقط: {completedFareTotal.toFixed(0)} جنيه. لا يشمل الطلبات الملغاة أو غير المكتملة، ولا يمثل صافي أرباح بعد أي عمولات.</Text>
+        {completedOrders.length===0 ? <Text style={s.nextText}>لا توجد رحلات مكتملة حتى الآن.</Text> : completedOrders.map(item=><View key={item.id} style={s.orderItem}><Text style={s.orderLine}>من: {item.pickup_address}</Text><Text style={s.orderLine}>إلى: {item.dropoff_address}</Text><Text style={s.orderMeta}>{Number(item.distance_km||0).toFixed(1)} كم • {Number(item.delivery_fee||0).toFixed(0)} جنيه</Text><Text style={s.nextText}>{new Date(item.created_at).toLocaleDateString('ar-EG')}</Text></View>)}
       </View>
       <View style={s.toolsTitle}><Text style={s.toolsTitleText}>بيانات الكابتن</Text></View>
       <View style={s.infoCard}><Text style={s.infoText}>نوع الحساب: {profile.driver_type==='company'?'تابع للشركة':'كابتن مستقل'}</Text><Text style={s.infoText}>المركبة: موتوسيكل 🛵</Text><Text style={s.infoText}>رقم اللوحة: {profile.vehicle_plate || 'غير مسجل'}</Text></View>
