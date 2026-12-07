@@ -371,6 +371,20 @@ export default function App() {
     } finally { setAuthBusy(false); }
   }
 
+  async function resendPhoneSignupOtp() {
+    if (!supabase || !phoneOtpPending) return;
+    const cleanPhone = normalizedEgyptianPhone(phone);
+    if (!cleanPhone) return Alert.alert('راجع رقم الموبايل', 'اكتب رقم موبايل مصري صحيحًا.');
+    setAuthBusy(true);
+    try {
+      const { error } = await supabase.auth.resend({ type: 'sms', phone: cleanPhone });
+      if (error) throw error;
+      Alert.alert('تم إرسال الكود', 'راجع رسائل SMS وحاول إدخال أحدث كود وصلك.');
+    } catch (error) {
+      Alert.alert('تعذر إعادة إرسال الكود', error instanceof Error ? error.message : 'حاول مرة أخرى بعد قليل.');
+    } finally { setAuthBusy(false); }
+  }
+
   async function forgotPassword() {
     if (!supabase) return Alert.alert('قاعدة البيانات غير مربوطة', 'تعذر الاتصال بقاعدة البيانات.');
     if (authMethod !== 'email') return Alert.alert('استعادة كلمة المرور', 'لاستعادة حساب الموبايل، استخدم دعم التطبيق أو فعّل استعادة كلمة المرور عبر SMS من إعدادات المصادقة.');
@@ -523,7 +537,7 @@ export default function App() {
           <Pressable onPress={()=>setAuthMethod('email')} style={[styles.authMethod,authMethod==='email'&&styles.authMethodActive]}><Text style={[styles.authMethodText,authMethod==='email'&&styles.authMethodTextActive]}>البريد الإلكتروني</Text></Pressable>
         </View>
         {authMethod==='email'?<><Text style={styles.label}>البريد الإلكتروني</Text><TextInput value={email} onChangeText={setEmail} placeholder="name@example.com" placeholderTextColor="#94A3B8" style={styles.input} autoCapitalize="none" keyboardType="email-address" textAlign="left"/></>:<><Text style={styles.label}>رقم الموبايل</Text><TextInput value={phone} onChangeText={setPhone} placeholder="01012345678" placeholderTextColor="#94A3B8" style={styles.input} keyboardType="phone-pad" textAlign="left"/></>}
-        {phoneOtpPending&&authMethod==='phone'&&<><Text style={styles.label}>كود التأكيد</Text><TextInput value={phoneOtp} onChangeText={setPhoneOtp} placeholder="••••••" placeholderTextColor="#94A3B8" style={styles.input} keyboardType="number-pad" maxLength={6} textAlign="center"/><Pressable disabled={authBusy||phoneOtp.trim().length!==6} onPress={verifyPhoneSignupOtp} style={[styles.primaryButton,(authBusy||phoneOtp.trim().length!==6)&&styles.disabled]}><Text style={styles.primaryButtonText}>تأكيد رقم الموبايل</Text></Pressable></>}
+        {phoneOtpPending&&authMethod==='phone'&&<><Text style={styles.label}>كود التأكيد</Text><TextInput value={phoneOtp} onChangeText={setPhoneOtp} placeholder="••••••" placeholderTextColor="#94A3B8" style={styles.input} keyboardType="number-pad" maxLength={6} textAlign="center"/><Pressable disabled={authBusy||phoneOtp.trim().length!==6} onPress={verifyPhoneSignupOtp} style={[styles.primaryButton,(authBusy||phoneOtp.trim().length!==6)&&styles.disabled]}><Text style={styles.primaryButtonText}>تأكيد رقم الموبايل</Text></Pressable><Pressable disabled={authBusy} onPress={resendPhoneSignupOtp} style={styles.textAction}><Text style={styles.textActionText}>إعادة إرسال كود SMS</Text></Pressable></>}
         <Text style={styles.label}>كلمة المرور</Text><TextInput value={password} onChangeText={setPassword} placeholder="6 أحرف على الأقل" placeholderTextColor="#94A3B8" style={styles.input} secureTextEntry textAlign="right"/>
         <Pressable disabled={authBusy||!isSupabaseConfigured} onPress={handleAuth} style={[styles.primaryButton,(authBusy||!isSupabaseConfigured)&&styles.disabled]}><Text style={styles.primaryButtonText}>{authBusy?'جاري التنفيذ...':isSignUp?'إنشاء حساب جديد':'دخول إلى حسابي'}</Text></Pressable>
         {!isSignUp&&authMethod==='email'&&<Pressable onPress={forgotPassword} style={styles.textAction}><Text style={styles.textActionText}>نسيت كلمة المرور؟</Text></Pressable>}
