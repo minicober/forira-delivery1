@@ -6,7 +6,9 @@
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "generate:icon": "node scripts/generate-captain-icon.js",
+    "eas-build-post-install": "npm run generate:icon"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",
@@ -27,6 +29,7 @@
   },
   "devDependencies": {
     "@types/react": "~19.1.10",
-    "typescript": "~5.9.2"
+    "typescript": "~5.9.2",
+    "sharp": "^0.34.3"
   }
 }
