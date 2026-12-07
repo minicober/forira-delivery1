@@ -29,10 +29,9 @@ function OrderMap({ order, currentCoords }: { order: any; currentCoords: { latit
     catch { Alert.alert('تعذر فتح الملاحة', 'تأكد من تثبيت خرائط Google أو اتصالك بالإنترنت.'); }
   }
   if (!valid) return <View style={s.mapMissing}><Text style={s.mapMissingText}>موقع الاستلام أو التسليم غير متوفر لهذا الطلب</Text></View>;
-  const map = <NativeMap pickup={pickup} dropoff={dropoff} current={currentCoords} style={{flex:1}} />;
   return <View style={s.mapWrap}>
     <Text style={s.mapHeading}>خريطة الطريق — الوجهة الحالية: {destinationName}</Text>
-    <View style={s.mapWeb}>{map}</View>
+    <View style={s.mapWeb}>{!expanded && <NativeMap pickup={pickup} dropoff={dropoff} current={currentCoords} style={{flex:1}} />}</View>
     <Pressable onPress={()=>setExpanded(true)} style={{backgroundColor:NAVY,padding:13,alignItems:'center'}}><Text style={{color:'#fff',fontWeight:'900'}}>⛶ فتح الخريطة بحجم الشاشة</Text></Pressable>
     <Pressable onPress={startNavigation} style={{backgroundColor:'#0D9488',padding:14,alignItems:'center'}}><Text style={{color:'#fff',fontWeight:'900',fontSize:15}}>ابدأ الملاحة إلى {destinationName} ↗</Text></Pressable>
     <Modal visible={expanded} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>setExpanded(false)}>
@@ -41,7 +40,7 @@ function OrderMap({ order, currentCoords }: { order: any; currentCoords: { latit
           <Text style={{color:'#fff',fontSize:17,fontWeight:'900'}}>خريطة الرحلة</Text>
           <Pressable onPress={()=>setExpanded(false)} style={{padding:10}}><Text style={{color:'#fff',fontWeight:'900'}}>رجوع ✕</Text></Pressable>
         </View>
-        <View style={{flex:1}}>{map}</View>
+        <View style={{flex:1}}><NativeMap pickup={pickup} dropoff={dropoff} current={currentCoords} style={{flex:1}} /></View>
         <Pressable onPress={startNavigation} style={{backgroundColor:'#0D9488',padding:17,alignItems:'center'}}><Text style={{color:'#fff',fontWeight:'900',fontSize:16}}>ابدأ الملاحة إلى {destinationName} ↗</Text></Pressable>
       </SafeAreaView>
     </Modal>
