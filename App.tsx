@@ -13,6 +13,33 @@ const NAVY = '#10264B';
 const ORANGE = '#F4B928';
 const MAP_HTML = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;background:#14283d}.leaflet-container{font:15px sans-serif;background:#14283d}.leaflet-control-zoom a{width:42px!important;height:42px!important;line-height:42px!important;font-size:24px!important;background:#fff!important;color:#18324b!important;border:0!important}.hint{position:absolute;z-index:1000;top:10px;left:10px;right:10px;background:rgba(15,34,53,.84);color:#fff;padding:11px 14px;border-radius:16px;text-align:center;font-size:13px;font-weight:800;pointer-events:none}</style></head><body><div id="map"></div><div class="hint">حدد نقطة الاستلام والتسليم على الخريطة</div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>const map=L.map('map',{zoomControl:true,scrollWheelZoom:false}).setView([31.2001,29.9187],13);L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,detectRetina:true,attribution:'© OpenStreetMap © CARTO'}).addTo(map);let pickup=null,dropoff=null,routeLine=null,routeShadow=null,routeRequest=0;function sendPoint(p){window.ReactNativeWebView.postMessage(JSON.stringify({type:'mapTap',lat:+p.lat.toFixed(6),lng:+p.lng.toFixed(6)}))}function pin(p,color,label){const marker=L.circleMarker([p.lat,p.lng],{radius:10,color:'#fff',weight:4,fillColor:color,fillOpacity:1}).bindTooltip(label,{permanent:true,direction:'top',offset:[0,-12]});return marker}async function drawRoute(a,b){const req=++routeRequest;[routeLine,routeShadow].forEach(x=>{if(x)map.removeLayer(x)});routeLine=routeShadow=null;if(!a||!b)return;try{const url='https://router.project-osrm.org/route/v1/driving/'+a.lng+','+a.lat+';'+b.lng+','+b.lat+'?overview=full&geometries=geojson';const response=await fetch(url);const data=await response.json();if(req!==routeRequest||!data.routes||!data.routes.length)return;const coords=data.routes[0].geometry.coordinates.map(p=>[p[1],p[0]]);routeShadow=L.polyline(coords,{color:'#061321',weight:12,opacity:.85,lineCap:'round',lineJoin:'round'}).addTo(map);routeLine=L.polyline(coords,{color:'#FFD02F',weight:7,opacity:1,lineCap:'round',lineJoin:'round'}).addTo(map);map.fitBounds(routeLine.getBounds().pad(.22))}catch(e){console.log('Route lookup failed',e)}}map.on('click',e=>sendPoint({lat:e.latlng.lat,lng:e.latlng.lng}));window.setPins=(a,b)=>{if(pickup)map.removeLayer(pickup);if(dropoff)map.removeLayer(dropoff);pickup=a?pin(a,'#F4B928','الاستلام').addTo(map):null;dropoff=b?pin(b,'#FF7A35','التسليم').addTo(map):null;if(a&&b)drawRoute(a,b);else{routeRequest++;[routeLine,routeShadow].forEach(x=>{if(x)map.removeLayer(x)});routeLine=routeShadow=null;if(a||b)map.setView([(a||b).lat,(a||b).lng],16)}};window.centerOn=(lat,lng)=>map.setView([lat,lng],17);</script></body></html>`;
 
+function LiveDriverMap({ tracking }: { tracking: any }) {
+  const webRef = useRef<WebView>(null);
+  const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;background:#eaf0f4}.leaflet-control-attribution{font-size:9px!important}</style></head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
+const map=L.map('map',{zoomControl:true}).setView([31.2001,29.9187],13);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+const pickup=[${Number(tracking.pickup_lat)},${Number(tracking.pickup_lng)}],dropoff=[${Number(tracking.dropoff_lat)},${Number(tracking.dropoff_lng)}];
+L.circleMarker(pickup,{radius:8,color:'#fff',weight:3,fillColor:'#16a34a',fillOpacity:1}).addTo(map).bindTooltip('الاستلام',{permanent:true,direction:'top'});
+L.circleMarker(dropoff,{radius:8,color:'#fff',weight:3,fillColor:'#f97316',fillOpacity:1}).addTo(map).bindTooltip('التسليم',{permanent:true,direction:'top'});
+const route=L.polyline([pickup,dropoff],{color:'#0d9488',weight:5,dashArray:'8 7'}).addTo(map);
+let driver=null;
+window.setDriverPosition=(lat,lng)=>{if(!Number.isFinite(lat)||!Number.isFinite(lng))return;if(driver)map.removeLayer(driver);driver=L.circleMarker([lat,lng],{radius:12,color:'#fff',weight:4,fillColor:'#2563eb',fillOpacity:1}).addTo(map).bindTooltip('الكابتن الآن',{permanent:true,direction:'top'});const bounds=L.latLngBounds([pickup,dropoff,[lat,lng]]);map.fitBounds(bounds.pad(.18));};
+map.fitBounds(L.latLngBounds([pickup,dropoff]).pad(.18));
+</script></body></html>`;
+  useEffect(() => {
+    const lat = Number(tracking.latitude), lng = Number(tracking.longitude);
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      webRef.current?.injectJavaScript(`window.setDriverPosition(${lat},${lng}); true;`);
+    }
+  }, [tracking.latitude, tracking.longitude, tracking.location_updated_at]);
+  return <View style={{height:250,borderRadius:16,overflow:'hidden',marginTop:12,borderWidth:1,borderColor:'#DCE6EB'}}>
+    <WebView ref={webRef} originWhitelist={['*']} source={{html}} javaScriptEnabled domStorageEnabled onLoadEnd={() => {
+      const lat=Number(tracking.latitude),lng=Number(tracking.longitude);
+      if(Number.isFinite(lat)&&Number.isFinite(lng)) webRef.current?.injectJavaScript(`window.setDriverPosition(${lat},${lng}); true;`);
+    }} style={{flex:1}} />
+  </View>;
+}
+
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -65,6 +92,7 @@ export default function App() {
     } catch { customerAlertBusy.current = false; }
   }
   const [captainContact, setCaptainContact] = useState<any>(null);
+  const [driverTracking, setDriverTracking] = useState<any>(null);
   const [customerAvatar, setCustomerAvatar] = useState<string | null>(null);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [cancelBusy, setCancelBusy] = useState(false);
@@ -226,6 +254,26 @@ export default function App() {
       }).subscribe();
     return () => { alive = false; clearInterval(timer); void supabase.removeChannel(channel); };
   }, [session, activeOrder?.id]);
+
+  useEffect(() => {
+    if (!session || !supabase || !activeOrder?.id || !['accepted','arrived_pickup','picked_up','arrived_dropoff'].includes(activeOrder.status)) {
+      setDriverTracking(null);
+      return;
+    }
+    let alive = true;
+    const refreshDriverLocation = async () => {
+      try {
+        const { data, error } = await supabase.rpc('forira_get_order_driver_location', { p_order_id: activeOrder.id });
+        if (error) throw error;
+        if (alive) setDriverTracking(data || null);
+      } catch (error) {
+        console.warn('FORIRA live driver location unavailable:', error instanceof Error ? error.message : error);
+      }
+    };
+    void refreshDriverLocation();
+    const timer = setInterval(refreshDriverLocation, 5000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [session, activeOrder?.id, activeOrder?.status]);
 
   useEffect(() => {
     const status = activeOrder?.status;
@@ -469,6 +517,7 @@ export default function App() {
       await supabase.functions.invoke('forira-notify', { body: { order_id: data.order.id, event: 'new_order' } }).catch(() => {});
       previousOrderStatus.current = data.order.status || 'pending';
       setActiveOrder({ id: data.order.id, status: data.order.status || 'pending', order_type: orderType });
+      setDriverTracking(null);
       const distance = Number(data.order.distance_km).toFixed(2);
       const fee = Number(data.order.delivery_fee).toFixed(0);
       Alert.alert('تم إرسال طلبك بنجاح', `المسافة: ${distance} كم\nسعر التوصيل: ${fee} جنيه\nالدفع عند الاستلام نقدًا.`);
@@ -583,6 +632,13 @@ export default function App() {
                 {activeOrder && activeOrder.status !== 'delivered' && activeOrder.status !== 'cancelled' && <View style={styles.orderStatusCard}>
                   <Text style={styles.title}>متابعة آخر طلب</Text>
                   <Text style={styles.mapIntro}>الحالة: {activeOrder.status === 'pending' ? 'في انتظار قبول كابتن' : activeOrder.status === 'accepted' ? 'الكابتن قبل الطلب' : activeOrder.status === 'arrived_pickup' ? 'الكابتن وصل لمكان الاستلام' : activeOrder.status === 'picked_up' ? 'تم الاستلام وفي الطريق للتسليم' : activeOrder.status === 'arrived_dropoff' ? 'الكابتن وصل لمكان التسليم' : 'تم إتمام الرحلة'}</Text>
+                  {['accepted','arrived_pickup','picked_up','arrived_dropoff'].includes(activeOrder.status) && <View style={{marginTop:10}}>
+                    <Text style={styles.mapIntro}>تابع الكابتن على الخريطة مباشرة</Text>
+                    {driverTracking && Number.isFinite(Number(driverTracking.pickup_lat)) && Number.isFinite(Number(driverTracking.dropoff_lat)) ?
+                      <LiveDriverMap tracking={driverTracking} /> :
+                      <View style={{height:110,alignItems:'center',justifyContent:'center',backgroundColor:'#F1F6F8',borderRadius:14,marginTop:10}}><ActivityIndicator color="#0D9488" /><Text style={styles.mapIntro}>جاري تحديد موقع الكابتن...</Text></View>}
+                    <Text style={styles.authHint}>يتم تحديث موقع الكابتن تلقائيًا أثناء الرحلة.</Text>
+                  </View>}
                   {!!captainContact?.photo_url && <View style={{flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:10,marginVertical:8}}><Image source={{uri:captainContact.photo_url}} style={{width:58,height:58,borderRadius:29}} /><View style={{flex:1}}><Text style={styles.mapIntro}>{captainContact.name || 'كابتن فوريرا'}</Text><Text style={styles.mapIntro}>⭐ {Number(captainContact.average_rating || 0).toFixed(1)} ({captainContact.rating_count || 0} تقييم)</Text></View></View>}{!!captainContact?.phone && <Text style={styles.mapIntro}>هاتف الكابتن: {captainContact.phone}</Text>}
                   {!captainContact?.phone && activeOrder.status === 'pending' && <Text style={styles.mapIntro}>سيظهر رقم الكابتن بعد قبول الطلب.</Text>}
                   {activeOrder.status === 'pending' && <Pressable disabled={cancelBusy} onPress={cancelPendingOrder} style={[styles.cancelOrderButton, cancelBusy && styles.disabled]}><Text style={styles.cancelOrderText}>{cancelBusy ? 'جاري إلغاء الرحلة...' : 'إلغاء الرحلة'}</Text></Pressable>}
