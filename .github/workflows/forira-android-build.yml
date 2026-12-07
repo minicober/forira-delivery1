@@ -37,6 +37,10 @@ jobs:
           token: ${{ secrets.EXPO_TOKEN }}
       - name: Install customer dependencies
         run: npm install --no-audit --no-fund
+      - name: Diagnose customer Expo project
+        run: |
+          npx expo config --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const c=JSON.parse(s);console.log("Resolved customer slug:",c.slug);console.log("Resolved customer projectId:",c.extra?.eas?.projectId);});'
+          eas project:info
       - name: Verify customer preview environment
         shell: bash
         run: |
@@ -74,6 +78,11 @@ jobs:
       - name: Install captain dependencies
         working-directory: driver-app
         run: npm install --no-audit --no-fund
+      - name: Diagnose captain Expo project
+        working-directory: driver-app
+        run: |
+          npx expo config --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const c=JSON.parse(s);console.log("Resolved captain slug:",c.slug);console.log("Resolved captain projectId:",c.extra?.eas?.projectId);});'
+          eas project:info
       - name: Verify captain preview environment
         working-directory: driver-app
         shell: bash
