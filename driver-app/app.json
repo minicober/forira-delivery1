@@ -22,6 +22,12 @@
     },
     "plugins": [
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "اسمح لتطبيق FORIRA كابتن باستخدام موقعك لعرض موقعك للعميل واستقبال الطلبات القريبة."
+        }
+      ],
+      [
         "expo-notifications",
         {
           "icon": "./assets/icon.png",
