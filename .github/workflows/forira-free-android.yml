@@ -8,6 +8,9 @@ on:
       - rebuild/uber-style-v1
     paths:
       - '.github/workflows/forira-free-android.yml'
+      - 'App.tsx'
+      - 'driver-app/**'
+      - 'supabase/migrations/**'
 
 permissions:
   contents: read
