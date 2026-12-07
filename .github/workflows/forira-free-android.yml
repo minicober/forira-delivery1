@@ -1,0 +1,92 @@
+name: FORIRA Free Android APK Builder
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - rebuild/uber-style-v1
+    paths:
+      - '.github/workflows/forira-free-android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-apks:
+    name: Build FORIRA APKs on GitHub
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout app source
+        uses: actions/checkout@v4
+        with:
+          ref: rebuild/uber-style-v1
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install EAS CLI and authenticate
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Pull preview environment from linked captain project
+        working-directory: driver-app
+        run: eas env:pull --environment preview --path ../.env.local --non-interactive
+
+      - name: Verify required public app configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY GOOGLE_MAPS_API_KEY; do
+            if ! grep -Eq "^(${name}=|export ${name}=)" .env.local; then
+              echo "Required variable is unavailable to local builds: ${name}"
+              exit 1
+            fi
+          done
+          cp .env.local .env
+          cp .env.local driver-app/.env
+
+      - name: Build customer APK
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund
+          npx expo prebuild --platform android --clean --non-interactive
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          mkdir -p ../dist
+          cp app/build/outputs/apk/debug/app-debug.apk ../dist/FORIRA-Customer.apk
+
+      - name: Build captain APK
+        working-directory: driver-app
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund
+          npx expo prebuild --platform android --clean --non-interactive
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          mkdir -p ../../dist
+          cp app/build/outputs/apk/debug/app-debug.apk ../../dist/FORIRA-Captain.apk
+
+      - name: Upload both APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: FORIRA-Android-APKs
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 14
