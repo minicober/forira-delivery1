@@ -557,6 +557,7 @@ export default function App() {
           package_description: orderType === 'passenger' ? 'توصيل شخص واحد' : details.trim(),
           pickup_lat: pickupPoint.lat, pickup_lng: pickupPoint.lng,
           dropoff_lat: dropoffPoint.lat, dropoff_lng: dropoffPoint.lng,
+          quoted_delivery_fee: quote.delivery_fee, quoted_distance_km: quote.distance_km,
         },
       });
       if (error) throw error;
