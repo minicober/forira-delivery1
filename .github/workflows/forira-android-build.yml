@@ -40,6 +40,7 @@ jobs:
       - name: Diagnose customer Expo project
         run: |
           npx expo config --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const c=JSON.parse(s);console.log("Resolved customer slug:",c.slug);console.log("Resolved customer projectId:",c.extra?.eas?.projectId);});'
+          node -e 'fetch("https://api.expo.dev/v2/accounts/minicober/apps",{headers:{Authorization:"Bearer "+process.env.EXPO_TOKEN}}).then(r=>r.json()).then(j=>console.log("Expo account projects:",JSON.stringify(j.data?.map(p=>({id:p.id,slug:p.slug,name:p.name}))||j))).catch(e=>{console.error(e);process.exit(1)})'
           eas project:info
       - name: Verify customer preview environment
         shell: bash
