@@ -591,7 +591,7 @@ export default function App() {
       </ScrollView></View>
     </View>}
   </SafeAreaView>;
-
+}
 
 const styles = StyleSheet.create({
   safe:{flex:1,backgroundColor:'#F3F7FA'},
