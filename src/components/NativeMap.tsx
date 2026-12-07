@@ -42,8 +42,11 @@ export default function NativeMap({ pickup, dropoff, current, onSelect, style }:
       return;
     }
 
+  }, [pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng]);
+
+  useEffect(() => {
     // Center on the live GPS position once; do not recenter on every GPS update.
-    if (current && !centeredOnCurrent.current) {
+    if (!pickup && !dropoff && current && !centeredOnCurrent.current) {
       centeredOnCurrent.current = true;
       map.current?.animateToRegion({
         latitude: current.latitude,
@@ -52,7 +55,7 @@ export default function NativeMap({ pickup, dropoff, current, onSelect, style }:
         longitudeDelta: 0.012,
       }, 350);
     }
-  }, [pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng, current?.latitude, current?.longitude]);
+  }, [pickup, dropoff, current?.latitude, current?.longitude]);
 
   return (
     <MapView
