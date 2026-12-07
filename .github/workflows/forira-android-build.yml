@@ -39,13 +39,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          vars="$(eas env:list preview --format short 2>/dev/null)"
+          vars="$(eas env:list --environment preview --format short)"
           missing=()
           for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY GOOGLE_MAPS_API_KEY; do
-            if ! printf '%s\\n' "$vars" | grep -Fq "$name"; then missing+=("$name"); fi
+            if ! printf '%s\n' "$vars" | grep -Fq "$name"; then missing+=("$name"); fi
           done
           if (("${#missing[@]}" > 0)); then
-            printf 'Missing EAS preview variables for customer app: %s\\n' "${missing[*]}"
+            printf 'Missing EAS preview variables for customer app: %s\n' "${missing[*]}"
             exit 1
           fi
           echo "Customer preview environment contains all required variable names."
@@ -74,13 +74,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          vars="$(eas env:list preview --format short 2>/dev/null)"
+          vars="$(eas env:list --environment preview --format short)"
           missing=()
           for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY GOOGLE_MAPS_API_KEY; do
-            if ! printf '%s\\n' "$vars" | grep -Fq "$name"; then missing+=("$name"); fi
+            if ! printf '%s\n' "$vars" | grep -Fq "$name"; then missing+=("$name"); fi
           done
           if (("${#missing[@]}" > 0)); then
-            printf 'Missing EAS preview variables for captain app: %s\\n' "${missing[*]}"
+            printf 'Missing EAS preview variables for captain app: %s\n' "${missing[*]}"
             exit 1
           fi
           echo "Captain preview environment contains all required variable names."
