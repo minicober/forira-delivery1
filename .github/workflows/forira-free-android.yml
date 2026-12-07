@@ -86,6 +86,7 @@ jobs:
         working-directory: driver-app
         run: |
           set -euo pipefail
+          export NODE_ENV=production
           npm install --no-audit --no-fund
           npx expo prebuild --platform android --clean --non-interactive
           cd android
