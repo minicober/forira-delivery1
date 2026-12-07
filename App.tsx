@@ -80,6 +80,8 @@ export default function App() {
   const [driverRating, setDriverRating] = useState(5);
   const [ratingSent, setRatingSent] = useState(false);
   const [ratingBusy, setRatingBusy] = useState(false);
+  const [tripHistory, setTripHistory] = useState<any[]>([]);
+  const [historyBusy, setHistoryBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -454,6 +456,21 @@ export default function App() {
   }
 
 
+  async function loadTripHistory() {
+    if (!supabase || !session) return;
+    setHistoryBusy(true);
+    try {
+      const { data, error } = await supabase.from('delivery_orders')
+        .select('id, pickup_address, dropoff_address, delivery_fee, distance_km, status, created_at')
+        .eq('customer_id', session.user.id).in('status', ['delivered','cancelled'])
+        .order('created_at', { ascending: false }).limit(50);
+      if (error) throw error;
+      setTripHistory(data || []);
+    } catch (e) {
+      Alert.alert('تعذر تحميل سجل الرحلات', e instanceof Error ? e.message : 'حاول مرة أخرى');
+    } finally { setHistoryBusy(false); }
+  }
+
   async function submitDriverRating() {
     if (!supabase || !activeOrder?.id || ratingBusy || ratingSent) return;
     setRatingBusy(true);
@@ -524,6 +541,11 @@ export default function App() {
       setOrderBusy(false);
     }
   }
+  useEffect(() => {
+    if (session) loadTripHistory();
+    else setTripHistory([]);
+  }, [session]);
+
   if (!authReady) return <SafeAreaView style={styles.safe}><ActivityIndicator size="large" color={ORANGE}/></SafeAreaView>;
   if (!session) return (
     <SafeAreaView style={styles.authScreen}>
@@ -560,6 +582,10 @@ export default function App() {
           {activeOrder.status==='pending'&&<Pressable disabled={cancelBusy} onPress={cancelPendingOrder} style={styles.cancelAction}><Text style={styles.cancelActionText}>{cancelBusy?'جاري الإلغاء...':'إلغاء الرحلة'}</Text></Pressable>}
         </View>}
         {activeOrder?.status==='delivered'&&<View style={styles.tripStatusCard}><Text style={styles.tripStatusTitle}>قيّم الكابتن</Text><View style={styles.ratingStars}>{[1,2,3,4,5].map(n=><Pressable key={n} disabled={ratingSent} onPress={()=>setDriverRating(n)}><Text style={[styles.ratingStar,{color:n<=driverRating?'#F4B928':'#CBD5E1'}]}>★</Text></Pressable>)}</View>{ratingSent?<Text style={styles.fieldHint}>تم تسجيل تقييمك، شكرًا لك.</Text>:<Pressable disabled={ratingBusy} onPress={submitDriverRating} style={styles.primaryButton}><Text style={styles.primaryButtonText}>إرسال التقييم</Text></Pressable>}</View>}
+        <View style={styles.tripStatusCard}>
+          <View style={styles.tripStatusHeader}><Text style={styles.tripStatusTitle}>سجل رحلاتك</Text><Pressable onPress={loadTripHistory} disabled={historyBusy}><Text style={styles.fieldHint}>{historyBusy?'جاري التحميل…':'تحديث ↻'}</Text></Pressable></View>
+          {tripHistory.length===0 ? <Text style={styles.fieldHint}>لا توجد رحلات مكتملة أو ملغاة حتى الآن.</Text> : tripHistory.map(item=><View key={item.id} style={{borderTopWidth:1,borderTopColor:'#E5EDF1',paddingTop:9,marginTop:9}}><Text style={styles.fieldHint}>من: {item.pickup_address}</Text><Text style={styles.fieldHint}>إلى: {item.dropoff_address}</Text><Text style={styles.fieldHint}>{item.status==='delivered'?'مكتملة':'ملغاة'} • {Number(item.delivery_fee||0).toFixed(0)} جنيه • {new Date(item.created_at).toLocaleDateString('ar-EG')}</Text></View>)}
+        </View>
         <Text style={styles.sectionLabel}>اختار الخدمة</Text><View style={styles.serviceRow}>
           <Pressable onPress={()=>{setOrderType('package');setQuote(null);}} style={[styles.serviceOption,orderType==='package'&&styles.serviceOptionActive]}><Text style={styles.serviceEmoji}>📦</Text><Text style={[styles.serviceTitle,orderType==='package'&&styles.serviceTitleActive]}>توصيل طلبات</Text><Text style={styles.serviceCaption}>استلام وتسليم</Text></Pressable>
           <Pressable onPress={()=>{setOrderType('passenger');setQuote(null);}} style={[styles.serviceOption,orderType==='passenger'&&styles.serviceOptionActive]}><Text style={styles.serviceEmoji}>🛵</Text><Text style={[styles.serviceTitle,orderType==='passenger'&&styles.serviceTitleActive]}>مشوار أفراد</Text><Text style={styles.serviceCaption}>مشوار مع كابتن</Text></Pressable>
