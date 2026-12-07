@@ -34,3 +34,4 @@ jobs:
           cache-dependency-path: ${{ matrix.app }}/package.json
       - run: npm install --no-audit --no-fund
       - run: npx tsc --noEmit
+      - run: npx expo config --type public
