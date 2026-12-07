@@ -21,12 +21,14 @@ const ALEXANDRIA: Region = {
 
 export default function NativeMap({ pickup, dropoff, current, onSelect, style }: Props) {
   const map = useRef<MapView>(null);
+  const centeredOnCurrent = useRef(false);
+
   useEffect(() => {
     const points = [
       ...(pickup ? [{ latitude: pickup.lat, longitude: pickup.lng }] : []),
       ...(dropoff ? [{ latitude: dropoff.lat, longitude: dropoff.lng }] : []),
-      ...(current ? [current] : []),
     ];
+
     if (points.length > 1) {
       const timer = setTimeout(() => map.current?.fitToCoordinates(points, {
         edgePadding: { top: 72, right: 48, bottom: 280, left: 48 },
@@ -34,8 +36,22 @@ export default function NativeMap({ pickup, dropoff, current, onSelect, style }:
       }), 350);
       return () => clearTimeout(timer);
     }
-    const point = points[0];
-    if (point) map.current?.animateToRegion({ ...point, latitudeDelta: 0.012, longitudeDelta: 0.012 }, 350);
+
+    if (points.length === 1) {
+      map.current?.animateToRegion({ ...points[0], latitudeDelta: 0.012, longitudeDelta: 0.012 }, 350);
+      return;
+    }
+
+    // Center on the live GPS position once; do not recenter on every GPS update.
+    if (current && !centeredOnCurrent.current) {
+      centeredOnCurrent.current = true;
+      map.current?.animateToRegion({
+        latitude: current.latitude,
+        longitude: current.longitude,
+        latitudeDelta: 0.012,
+        longitudeDelta: 0.012,
+      }, 350);
+    }
   }, [pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng, current?.latitude, current?.longitude]);
 
   return (
