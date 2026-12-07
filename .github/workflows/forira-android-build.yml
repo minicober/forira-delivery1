@@ -35,6 +35,8 @@ jobs:
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
+      - name: Install customer dependencies
+        run: npm install --no-audit --no-fund
       - name: Verify customer preview environment
         shell: bash
         run: |
@@ -69,6 +71,9 @@ jobs:
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
+      - name: Install captain dependencies
+        working-directory: driver-app
+        run: npm install --no-audit --no-fund
       - name: Verify captain preview environment
         working-directory: driver-app
         shell: bash
