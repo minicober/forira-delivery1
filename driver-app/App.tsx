@@ -2,8 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Audio } from 'expo-av';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system/legacy';
-import { decode } from 'base64-arraybuffer';
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal, Image, Linking } from 'react-native';
 import NativeMap from './src/components/NativeMap';
 import { StatusBar } from 'expo-status-bar';
@@ -352,13 +350,13 @@ export default function App() {
       });
       if (result.canceled || !result.assets?.[0]?.uri) return;
       const asset = result.assets[0];
-      const base64 = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.Base64 });
-      if (!base64) throw new Error('لم أستطع قراءة الصورة المختارة. جرّب صورة أخرى.');
+      const imageResponse = await fetch(asset.uri);
+      const imageBlob = await imageResponse.blob();
+      if (!imageBlob.size) throw new Error('لم أستطع قراءة الصورة المختارة. جرّب صورة أخرى.');
       const mime = asset.mimeType === 'image/png' ? 'image/png' : asset.mimeType === 'image/webp' ? 'image/webp' : 'image/jpeg';
       const extension = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
       const path = session.user.id + '/avatar-' + Date.now() + '.' + extension;
-      const bytes = decode(base64);
-      const { error: uploadError } = await client.storage.from('forira-driver-photos').upload(path, bytes, {
+      const { error: uploadError } = await client.storage.from('forira-driver-photos').upload(path, imageBlob, {
         contentType: mime, upsert: false, cacheControl: '3600'
       });
       if (uploadError) throw uploadError;
