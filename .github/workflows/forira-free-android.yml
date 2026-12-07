@@ -46,23 +46,23 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
-      - name: Read shared Expo environment
-        working-directory: driver-app
-        run: |
-          npm install --no-audit --no-fund
-          eas env:pull --environment preview --path ../.env.local --non-interactive
-
-      - name: Verify required public app configuration
+      - name: Create local public app environment
         shell: bash
+        env:
+          SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          GOOGLE_MAPS_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
         run: |
           set -euo pipefail
-          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY GOOGLE_MAPS_API_KEY; do
-            if ! grep -Eq "^(${name}=|export ${name}=)" .env.local; then
-              echo "Required variable is unavailable to local builds: ${name}"
-              exit 1
-            fi
-          done
-          cp .env.local .env
+          : "${SUPABASE_URL:?Missing repository variable EXPO_PUBLIC_SUPABASE_URL}"
+          : "${SUPABASE_ANON_KEY:?Missing repository secret EXPO_PUBLIC_SUPABASE_ANON_KEY}"
+          : "${GOOGLE_MAPS_KEY:?Missing repository secret GOOGLE_MAPS_API_KEY}"
+          {
+            printf 'EXPO_PUBLIC_SUPABASE_URL=%s\n' "$SUPABASE_URL"
+            printf 'EXPO_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$SUPABASE_ANON_KEY"
+            printf 'GOOGLE_MAPS_API_KEY=%s\n' "$GOOGLE_MAPS_KEY"
+          } > .env
+          cp .env .env.local
 
       - name: Build customer APK and verify embedded JS
         run: |
