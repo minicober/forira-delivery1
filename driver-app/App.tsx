@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { decode } from 'base64-arraybuffer';
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal, Image, Linking } from 'react-native';
-import { WebView } from 'react-native-webview';
+import NativeMap from './src/components/NativeMap';
 import { StatusBar } from 'expo-status-bar';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './src/lib/supabase';
@@ -15,42 +15,26 @@ const NAVY = '#142B3B';
 const ORANGE = '#FF6B4A';
 function OrderMap({ order, currentCoords }: { order: any; currentCoords: { latitude: number; longitude: number } | null }) {
   const [expanded, setExpanded] = useState(false);
-  const pickupLat = Number(order.pickup_lat);
-  const pickupLng = Number(order.pickup_lng);
-  const dropoffLat = Number(order.dropoff_lat);
-  const dropoffLng = Number(order.dropoff_lng);
-  const valid = [pickupLat, pickupLng, dropoffLat, dropoffLng].every(Number.isFinite) && Math.abs(pickupLat) <= 90 && Math.abs(dropoffLat) <= 90 && Math.abs(pickupLng) <= 180 && Math.abs(dropoffLng) <= 180 && (pickupLat !== 0 || pickupLng !== 0) && (dropoffLat !== 0 || dropoffLng !== 0);
-  const hasCurrent = !!currentCoords && Number.isFinite(currentCoords.latitude) && Number.isFinite(currentCoords.longitude);
-  const goingToPickup = !['picked_up', 'arrived_dropoff'].includes(order.status);
-  const destinationLat = goingToPickup ? pickupLat : dropoffLat;
-  const destinationLng = goingToPickup ? pickupLng : dropoffLng;
+  const pickup = { lat: Number(order.pickup_lat), lng: Number(order.pickup_lng) };
+  const dropoff = { lat: Number(order.dropoff_lat), lng: Number(order.dropoff_lng) };
+  const valid = [pickup.lat,pickup.lng,dropoff.lat,dropoff.lng].every(Number.isFinite)
+    && Math.abs(pickup.lat)<=90 && Math.abs(dropoff.lat)<=90
+    && Math.abs(pickup.lng)<=180 && Math.abs(dropoff.lng)<=180
+    && (pickup.lat!==0 || pickup.lng!==0) && (dropoff.lat!==0 || dropoff.lng!==0);
+  const goingToPickup = !['picked_up','arrived_dropoff'].includes(order.status);
+  const destination = goingToPickup ? pickup : dropoff;
   const destinationName = goingToPickup ? 'نقطة الاستلام' : 'نقطة التسليم';
   async function startNavigation() {
     if (!valid) return;
-    const url = `https://www.google.com/maps/dir/?api=1&destination=${destinationLat},${destinationLng}&travelmode=driving`;
+    const url = `https://www.google.com/maps/dir/?api=1&destination=${destination.lat},${destination.lng}&travelmode=driving`;
     try { await Linking.openURL(url); }
     catch { Alert.alert('تعذر فتح الملاحة', 'تأكد من تثبيت خرائط Google أو اتصالك بالإنترنت.'); }
   }
   if (!valid) return <View style={s.mapMissing}><Text style={s.mapMissingText}>موقع الاستلام أو التسليم غير متوفر لهذا الطلب</Text></View>;
-  const routeStartLat = hasCurrent && order.status !== 'pending' ? currentCoords!.latitude : pickupLat;
-  const routeStartLng = hasCurrent && order.status !== 'pending' ? currentCoords!.longitude : pickupLng;
-  const html = `<!doctype html><html lang="ar"><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;padding:0;background:#edf3f6}.leaflet-control-attribution{font-size:9px!important}.leaflet-tooltip{font-weight:800;border:0;border-radius:8px;box-shadow:0 2px 8px #0002}</style></head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
-const pickup=[${pickupLat},${pickupLng}],dropoff=[${dropoffLat},${dropoffLng}],origin=[${routeStartLat},${routeStartLng}],target=[${destinationLat},${destinationLng}];
-const map=L.map("map",{zoomControl:true,scrollWheelZoom:true}).setView(origin,14);
-L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap contributors",subdomains:["a","b","c"]}).addTo(map);
-const bounds=L.latLngBounds([]);
-L.circleMarker(pickup,{radius:10,color:"#fff",weight:3,fillColor:"#16a34a",fillOpacity:1}).addTo(map).bindTooltip("الاستلام",{permanent:true,direction:"top"});
-L.circleMarker(dropoff,{radius:10,color:"#fff",weight:3,fillColor:"#f97316",fillOpacity:1}).addTo(map).bindTooltip("التسليم",{permanent:true,direction:"top"});
-bounds.extend(pickup);bounds.extend(dropoff);bounds.extend(origin);map.fitBounds(bounds.pad(.16));setTimeout(()=>map.invalidateSize(),350);
-${hasCurrent && order.status !== 'pending' ? `L.circleMarker(origin,{radius:9,color:"#fff",weight:3,fillColor:"#2563eb",fillOpacity:1}).addTo(map).bindTooltip("موقعك الحالي",{permanent:true,direction:"bottom"});bounds.extend(origin);` : ''}
-fetch("https://router.project-osrm.org/route/v1/driving/"+origin[1]+","+origin[0]+";"+target[1]+","+target[0]+"?overview=full&geometries=geojson")
-.then(r=>{if(!r.ok)throw new Error("route");return r.json()})
-.then(data=>{if(!data.routes||!data.routes.length)throw new Error("route");const points=data.routes[0].geometry.coordinates.map(p=>[p[1],p[0]]);L.polyline(points,{color:"#17384b",weight:12,opacity:.25,lineCap:"round",lineJoin:"round"}).addTo(map);L.polyline(points,{color:"#0d9488",weight:6,opacity:.98,lineCap:"round",lineJoin:"round"}).addTo(map);points.forEach(p=>bounds.extend(p));map.fitBounds(bounds.pad(.16));})
-.catch(()=>{L.polyline([origin,target],{color:"#0d9488",weight:4,dashArray:"8 8",opacity:.85}).addTo(map);map.fitBounds(bounds.pad(.2));});
-</script></body></html>`;
+  const map = <NativeMap pickup={pickup} dropoff={dropoff} current={currentCoords} style={{flex:1}} />;
   return <View style={s.mapWrap}>
     <Text style={s.mapHeading}>خريطة الطريق — الوجهة الحالية: {destinationName}</Text>
-    <WebView originWhitelist={['*']} source={{ html }} javaScriptEnabled domStorageEnabled scrollEnabled style={s.mapWeb} />
+    <View style={s.mapWeb}>{map}</View>
     <Pressable onPress={()=>setExpanded(true)} style={{backgroundColor:NAVY,padding:13,alignItems:'center'}}><Text style={{color:'#fff',fontWeight:'900'}}>⛶ فتح الخريطة بحجم الشاشة</Text></Pressable>
     <Pressable onPress={startNavigation} style={{backgroundColor:'#0D9488',padding:14,alignItems:'center'}}><Text style={{color:'#fff',fontWeight:'900',fontSize:15}}>ابدأ الملاحة إلى {destinationName} ↗</Text></Pressable>
     <Modal visible={expanded} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>setExpanded(false)}>
@@ -59,7 +43,7 @@ fetch("https://router.project-osrm.org/route/v1/driving/"+origin[1]+","+origin[0
           <Text style={{color:'#fff',fontSize:17,fontWeight:'900'}}>خريطة الرحلة</Text>
           <Pressable onPress={()=>setExpanded(false)} style={{padding:10}}><Text style={{color:'#fff',fontWeight:'900'}}>رجوع ✕</Text></Pressable>
         </View>
-        <WebView originWhitelist={['*']} source={{html}} javaScriptEnabled domStorageEnabled style={{flex:1}} />
+        <View style={{flex:1}}>{map}</View>
         <Pressable onPress={startNavigation} style={{backgroundColor:'#0D9488',padding:17,alignItems:'center'}}><Text style={{color:'#fff',fontWeight:'900',fontSize:16}}>ابدأ الملاحة إلى {destinationName} ↗</Text></Pressable>
       </SafeAreaView>
     </Modal>
