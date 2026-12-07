@@ -234,7 +234,7 @@ export default function App() {
           if (!active || !supabase) return;
           const lat = coords.latitude, lng = coords.longitude;
           setCurrentCoords({ latitude: lat, longitude: lng });
-          if (lat < 30.9 || lat > 31.4 || lng < 29.7 || lng > 30.2) return;
+          if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
           await supabase.from('driver_profiles').update({ current_lat: lat, current_lng: lng, location_updated_at: new Date().toISOString() }).eq('user_id', session.user.id);
         };
         await save(current.coords);
