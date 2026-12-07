@@ -2,6 +2,11 @@ name: FORIRA Free Android APK Builder
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - rebuild/uber-style-v1
+    paths:
+      - '.github/workflows/forira-free-android.yml'
 
 permissions:
   contents: read
