@@ -3,7 +3,7 @@ import { Audio } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal, Image } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { WebView } from 'react-native-webview';
+import NativeMap from './src/components/NativeMap';
 import * as Location from 'expo-location';
 import { supabase, isSupabaseConfigured } from './src/lib/supabase';
 import { registerForiraPush } from './src/lib/push';
@@ -11,32 +11,15 @@ import type { Session } from '@supabase/supabase-js';
 
 const NAVY = '#10264B';
 const ORANGE = '#22C7B8';
-const MAP_HTML = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;background:#14283d}.leaflet-container{font:15px sans-serif;background:#14283d}.leaflet-control-zoom a{width:42px!important;height:42px!important;line-height:42px!important;font-size:24px!important;background:#fff!important;color:#18324b!important;border:0!important}.hint{position:absolute;z-index:1000;top:10px;left:10px;right:10px;background:rgba(15,34,53,.84);color:#fff;padding:11px 14px;border-radius:16px;text-align:center;font-size:13px;font-weight:800;pointer-events:none}</style></head><body><div id="map"></div><div class="hint">حدد نقطة الاستلام والتسليم على الخريطة</div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>const map=L.map('map',{zoomControl:true,scrollWheelZoom:false}).setView([31.2001,29.9187],13);L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,detectRetina:true,attribution:'© OpenStreetMap © CARTO'}).addTo(map);let pickup=null,dropoff=null,routeLine=null,routeShadow=null,routeRequest=0;function sendPoint(p){window.ReactNativeWebView.postMessage(JSON.stringify({type:'mapTap',lat:+p.lat.toFixed(6),lng:+p.lng.toFixed(6)}))}function pin(p,color,label){const marker=L.circleMarker([p.lat,p.lng],{radius:10,color:'#fff',weight:4,fillColor:color,fillOpacity:1}).bindTooltip(label,{permanent:true,direction:'top',offset:[0,-12]});return marker}async function drawRoute(a,b){const req=++routeRequest;[routeLine,routeShadow].forEach(x=>{if(x)map.removeLayer(x)});routeLine=routeShadow=null;if(!a||!b)return;try{const url='https://router.project-osrm.org/route/v1/driving/'+a.lng+','+a.lat+';'+b.lng+','+b.lat+'?overview=full&geometries=geojson';const response=await fetch(url);const data=await response.json();if(req!==routeRequest||!data.routes||!data.routes.length)return;const coords=data.routes[0].geometry.coordinates.map(p=>[p[1],p[0]]);routeShadow=L.polyline(coords,{color:'#061321',weight:12,opacity:.85,lineCap:'round',lineJoin:'round'}).addTo(map);routeLine=L.polyline(coords,{color:'#22D6C2',weight:7,opacity:1,lineCap:'round',lineJoin:'round'}).addTo(map);map.fitBounds(routeLine.getBounds().pad(.22))}catch(e){console.log('Route lookup failed',e)}}map.on('click',e=>sendPoint({lat:e.latlng.lat,lng:e.latlng.lng}));window.setPins=(a,b)=>{if(pickup)map.removeLayer(pickup);if(dropoff)map.removeLayer(dropoff);pickup=a?pin(a,'#F4B928','الاستلام').addTo(map):null;dropoff=b?pin(b,'#FF7A35','التسليم').addTo(map):null;if(a&&b)drawRoute(a,b);else{routeRequest++;[routeLine,routeShadow].forEach(x=>{if(x)map.removeLayer(x)});routeLine=routeShadow=null;if(a||b)map.setView([(a||b).lat,(a||b).lng],16)}};window.centerOn=(lat,lng)=>map.setView([lat,lng],17);</script></body></html>`;
-
 function LiveDriverMap({ tracking }: { tracking: any }) {
-  const webRef = useRef<WebView>(null);
-  const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;background:#eaf0f4}.leaflet-control-attribution{font-size:9px!important}</style></head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>
-const map=L.map('map',{zoomControl:true}).setView([31.2001,29.9187],13);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
-const pickup=[${Number(tracking.pickup_lat)},${Number(tracking.pickup_lng)}],dropoff=[${Number(tracking.dropoff_lat)},${Number(tracking.dropoff_lng)}];
-L.circleMarker(pickup,{radius:8,color:'#fff',weight:3,fillColor:'#16a34a',fillOpacity:1}).addTo(map).bindTooltip('الاستلام',{permanent:true,direction:'top'});
-L.circleMarker(dropoff,{radius:8,color:'#fff',weight:3,fillColor:'#f97316',fillOpacity:1}).addTo(map).bindTooltip('التسليم',{permanent:true,direction:'top'});
-const route=L.polyline([pickup,dropoff],{color:'#0d9488',weight:5,dashArray:'8 7'}).addTo(map);
-let driver=null;
-window.setDriverPosition=(lat,lng)=>{if(!Number.isFinite(lat)||!Number.isFinite(lng))return;if(driver)map.removeLayer(driver);driver=L.circleMarker([lat,lng],{radius:12,color:'#fff',weight:4,fillColor:'#2563eb',fillOpacity:1}).addTo(map).bindTooltip('الكابتن الآن',{permanent:true,direction:'top'});const bounds=L.latLngBounds([pickup,dropoff,[lat,lng]]);map.fitBounds(bounds.pad(.18));};
-map.fitBounds(L.latLngBounds([pickup,dropoff]).pad(.18));
-</script></body></html>`;
-  useEffect(() => {
-    const lat = Number(tracking.latitude), lng = Number(tracking.longitude);
-    if (Number.isFinite(lat) && Number.isFinite(lng)) {
-      webRef.current?.injectJavaScript(`window.setDriverPosition(${lat},${lng}); true;`);
-    }
-  }, [tracking.latitude, tracking.longitude, tracking.location_updated_at]);
+  const pickup = Number.isFinite(Number(tracking.pickup_lat)) && Number.isFinite(Number(tracking.pickup_lng))
+    ? { lat: Number(tracking.pickup_lat), lng: Number(tracking.pickup_lng) } : null;
+  const dropoff = Number.isFinite(Number(tracking.dropoff_lat)) && Number.isFinite(Number(tracking.dropoff_lng))
+    ? { lat: Number(tracking.dropoff_lat), lng: Number(tracking.dropoff_lng) } : null;
+  const current = Number.isFinite(Number(tracking.latitude)) && Number.isFinite(Number(tracking.longitude))
+    ? { latitude: Number(tracking.latitude), longitude: Number(tracking.longitude) } : null;
   return <View style={{height:250,borderRadius:16,overflow:'hidden',marginTop:12,borderWidth:1,borderColor:'#DCE6EB'}}>
-    <WebView ref={webRef} originWhitelist={['*']} source={{html}} javaScriptEnabled domStorageEnabled onLoadEnd={() => {
-      const lat=Number(tracking.latitude),lng=Number(tracking.longitude);
-      if(Number.isFinite(lat)&&Number.isFinite(lng)) webRef.current?.injectJavaScript(`window.setDriverPosition(${lat},${lng}); true;`);
-    }} style={{flex:1}} />
+    <NativeMap pickup={pickup} dropoff={dropoff} current={current} style={{flex:1}} />
   </View>;
 }
 
@@ -62,9 +45,6 @@ export default function App() {
   const [showMap, setShowMap] = useState(true);
   const [mapTarget, setMapTarget] = useState<'pickup'|'dropoff'>('pickup');
   const [locationBusy, setLocationBusy] = useState(false);
-  const mapRef = React.useRef<WebView>(null);
-  const previewMapRef = React.useRef<WebView>(null);
-  const syncMapPins = () => `window.setPins(${pickupPoint?JSON.stringify(pickupPoint):'null'},${dropoffPoint?JSON.stringify(dropoffPoint):'null'}); true;`;
   const [details, setDetails] = useState('');
   const [orderType, setOrderType] = useState<'package'|'passenger'>('package');
   const [orderBusy, setOrderBusy] = useState(false);
@@ -228,11 +208,6 @@ export default function App() {
       setAdminLoading(false);
     }
   }
-
-  useEffect(() => {
-    mapRef.current?.injectJavaScript(syncMapPins());
-    previewMapRef.current?.injectJavaScript(syncMapPins());
-  }, [pickupPoint,dropoffPoint,mapExpanded]);
 
   useEffect(() => {
     if (!session || !supabase || !activeOrder?.id) { setCaptainContact(null); return; }
@@ -405,13 +380,9 @@ export default function App() {
     finally { setAuthBusy(false); }
   }
 
-  function handleMapMessage(event: any) {
-    try { const m=JSON.parse(event.nativeEvent.data); if(m.type!=='mapTap') return;
-      const p={lat:Number(m.lat),lng:Number(m.lng)};
-      if(!Number.isFinite(p.lat)||!Number.isFinite(p.lng)) return;
-      setQuote(null);
-      if(mapTarget==='pickup') setPickupPoint(p); else setDropoffPoint(p);
-    } catch {}
+  function handleMapSelect(p: {lat:number;lng:number}) {
+    setQuote(null);
+    if(mapTarget==='pickup') setPickupPoint(p); else setDropoffPoint(p);
   }
   async function useCurrentLocation() {
     setLocationBusy(true);
@@ -427,7 +398,6 @@ export default function App() {
       const address = place ? [place.name, place.street, place.subregion, place.city].filter(Boolean).join('، ') : '';
       setPickup(address || `موقعي الحالي (${p.lat.toFixed(5)}, ${p.lng.toFixed(5)})`);
       setQuote(null);
-      mapRef.current?.injectJavaScript(`window.centerOn(${p.lat},${p.lng}); true;`);
     } catch {Alert.alert('تعذر تحديد موقعك','تأكد من تشغيل خدمة الموقع وحاول مرة أخرى.');}
     finally {setLocationBusy(false);}
   }
@@ -529,7 +499,6 @@ export default function App() {
       const fee = Number(data.order.delivery_fee).toFixed(0);
       Alert.alert('تم إرسال طلبك بنجاح', `المسافة: ${distance} كم\nسعر التوصيل: ${fee} جنيه\nالدفع عند الاستلام نقدًا.`);
       setPickup(''); setDropoff(''); setPickupPoint(null); setDropoffPoint(null); setPickupSuggestions([]); setDropoffSuggestions([]); setMapTarget('pickup'); setQuote(null); setShowMap(false);
-      mapRef.current?.injectJavaScript('window.setPins(null,null); true;');
       setDetails(''); setOrderType('package');
     } catch (error) {
       Alert.alert('تعذر إرسال الطلب', error instanceof Error ? error.message : 'راجع العناوين وحاول مرة أخرى.');
@@ -561,7 +530,7 @@ export default function App() {
   return <SafeAreaView style={styles.homeRoot}><StatusBar style="light"/>
     {userRole==='admin'?<ScrollView contentContainerStyle={styles.adminScreen}><View style={styles.adminTop}><Text style={styles.adminBrand}>FORIRA</Text><Text style={styles.adminSub}>لوحة إدارة الكباتن</Text></View><View style={styles.adminCard}><Text style={styles.title}>طلبات انضمام الكباتن</Text><View style={styles.adminSummary}><Text style={styles.adminSummaryText}>طلبات معلقة: {adminDrivers.filter(d=>d.verification_status==='pending').length}</Text><Text style={styles.adminSummaryText}>معتمدون: {adminDrivers.filter(d=>d.verification_status==='approved').length}</Text></View><Pressable onPress={loadAdminDrivers} disabled={adminLoading} style={styles.adminRefresh}><Text style={styles.adminRefreshText}>{adminLoading?'جاري التحديث...':'تحديث القائمة ↻'}</Text></Pressable>{adminLoading&&adminDrivers.length===0?<ActivityIndicator color={ORANGE}/>:adminDrivers.map(driver=><View key={driver.user_id} style={styles.driverReviewItem}><Text style={styles.driverReviewName}>{driver.full_name||'كابتن بدون اسم'}</Text><Text style={styles.driverReviewMeta}>الهاتف: {driver.phone||'غير مسجل'}</Text><Text style={styles.driverReviewMeta}>المركبة: {driver.vehicle_type||'غير محدد'} • اللوحة: {driver.vehicle_plate||'غير مسجلة'}</Text><Text style={styles.driverReviewStatus}>الحالة: {driver.verification_status}</Text>{driver.verification_status==='pending'&&<View style={styles.adminActions}><Pressable disabled={reviewBusy} onPress={()=>reviewDriver(driver.user_id,'approved')} style={styles.approveButton}><Text style={styles.adminActionText}>موافقة</Text></Pressable><Pressable disabled={reviewBusy} onPress={()=>reviewDriver(driver.user_id,'rejected')} style={styles.rejectButton}><Text style={styles.adminActionText}>رفض</Text></Pressable></View>}</View>)}</View><Pressable onPress={handleSignOut} style={styles.signOutWide}><Text style={styles.signOut}>تسجيل الخروج</Text></Pressable></ScrollView>:
     <View style={styles.homeRoot}>
-      <WebView ref={mapRef} originWhitelist={['*']} source={{html:MAP_HTML}} onMessage={handleMapMessage} onLoadEnd={()=>mapRef.current?.injectJavaScript(syncMapPins())} javaScriptEnabled domStorageEnabled style={styles.mapFull}/>
+      <NativeMap pickup={pickupPoint} dropoff={dropoffPoint} target={mapTarget} onSelect={handleMapSelect} style={styles.mapFull}/>
       <View style={styles.homeTopBar}><View style={styles.topBrandGroup}><View style={styles.brandMark}><Text style={styles.brandMarkText}>F</Text></View><View><Text style={styles.topBrand}>FORIRA</Text><Text style={styles.topBrandSub}>الإسكندرية • توصيل ومشاوير</Text></View></View><Pressable onPress={changeCustomerPhoto} disabled={avatarBusy} style={styles.profileButton}>{customerAvatar?<Image source={{uri:customerAvatar}} style={styles.profileImage}/>:<Text style={styles.profileInitial}>👤</Text>}</Pressable></View>
       <View style={styles.mapHintPill}><View style={styles.liveDot}/><Text style={styles.mapHintText}>{mapTarget==='pickup'?'اضغط لتحديد الاستلام':'اضغط لتحديد التسليم'}</Text></View>
       <View style={styles.bottomSheet}><View style={styles.sheetHandle}/><ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
