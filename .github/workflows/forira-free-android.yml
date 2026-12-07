@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
+      - main
       - rebuild/uber-style-v1
     paths:
       - '.github/workflows/forira-free-android.yml'
@@ -26,7 +27,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -75,13 +75,13 @@ jobs:
         working-directory: driver-app
         run: |
           set -euo pipefail
-          npm ci
+          npm install --no-audit --no-fund
           npx expo prebuild --platform android --clean --non-interactive
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleDebug --no-daemon
           mkdir -p ../../dist
-          cp app/build/outputs/apk/release/app-release.apk ../../dist/FORIRA-Captain.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../../dist/FORIRA-Captain.apk
 
       - name: Upload both APKs
         uses: actions/upload-artifact@v4
