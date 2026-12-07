@@ -63,13 +63,13 @@ jobs:
       - name: Build customer APK
         run: |
           set -euo pipefail
-          npm ci
+          npm install --no-audit --no-fund
           npx expo prebuild --platform android --clean --non-interactive
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleDebug --no-daemon
           mkdir -p ../dist
-          cp app/build/outputs/apk/release/app-release.apk ../dist/FORIRA-Customer.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../dist/FORIRA-Customer.apk
 
       - name: Build captain APK
         working-directory: driver-app
