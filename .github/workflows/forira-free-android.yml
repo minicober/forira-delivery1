@@ -1,4 +1,4 @@
-name: FORIRA Standalone Release APK Builder
+name: FORIRA Customer Android APK Builder
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build-apks:
-    name: Build FORIRA APKs on GitHub
+    name: Build FORIRA Customer APK on GitHub
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -46,14 +46,6 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
-      - name: Install captain app dependencies for Expo config
-        working-directory: driver-app
-        run: npm install --no-audit --no-fund
-
-      - name: Pull preview environment from linked captain project
-        working-directory: driver-app
-        run: eas env:pull --environment preview --path ../.env.local --non-interactive
-
       - name: Verify required public app configuration
         shell: bash
         run: |
@@ -65,7 +57,6 @@ jobs:
             fi
           done
           cp .env.local .env
-          cp .env.local driver-app/.env
 
       - name: Build customer APK and verify embedded JS
         run: |
@@ -82,39 +73,22 @@ jobs:
           unzip -l "$APK" | grep -Eq 'assets/index.android.bundle|assets/.+\.bundle' || { echo 'Customer APK missing embedded JS bundle'; exit 1; }
           cp "$APK" ../dist/FORIRA-Customer.apk
 
-      - name: Build captain APK and verify embedded JS
-        working-directory: driver-app
-        run: |
-          set -euo pipefail
-          export NODE_ENV=production
-          npm install --no-audit --no-fund
-          npx expo prebuild --platform android --clean --non-interactive
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
-          mkdir -p ../../dist
-          APK=app/build/outputs/apk/release/app-release.apk
-          test -s "$APK"
-          unzip -l "$APK" | grep -Eq 'assets/index.android.bundle|assets/.+\.bundle' || { echo 'Captain APK missing embedded JS bundle'; exit 1; }
-          cp "$APK" ../../dist/FORIRA-Captain.apk
-
-      - name: Upload both APKs
+      - name: Upload customer APK
         uses: actions/upload-artifact@v4
         with:
-          name: FORIRA-Android-APKs-Fixed
-          path: dist/*.apk
+          name: FORIRA-Customer-APK
+          path: dist/FORIRA-Customer.apk
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish fixed APK download links
+      - name: Publish customer APK download link
         uses: softprops/action-gh-release@v2
         with:
           tag_name: forira-android-fixed-${{ github.run_number }}
-          name: FORIRA Android Apps - Fixed Build ${{ github.run_number }}
+          name: FORIRA Customer App - Build ${{ github.run_number }}
           draft: false
           prerelease: false
           files: |
             dist/FORIRA-Customer.apk
-            dist/FORIRA-Captain.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
