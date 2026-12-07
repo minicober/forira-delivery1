@@ -420,7 +420,6 @@ export default function App() {
     finally {setLocationBusy(false);}
   }
 
-  useEffect(() => { if (session && !pickupPoint && !locationBusy) void useCurrentLocation(); }, [session]);
 
   async function handleSignOut() {
     if (!supabase) return;
