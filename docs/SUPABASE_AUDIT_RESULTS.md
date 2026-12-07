@@ -1,47 +1,49 @@
-# FORIRA Supabase Audit — Findings
+# FORIRA Supabase Audit — Live Project Findings
 
-Date: 2026-12-04
+Last checked: 2026-12-07
+Project: FORIRA (`skwlowiveaklsvhuvfjx`), PostgreSQL 17.12, status ACTIVE_HEALTHY.
 
-This document records read-only schema, policy, and privilege results supplied from the FORIRA Supabase project. It does not itself change the database.
+This file records read-only checks of the connected production project. SQL files in the rebuild branch are not automatically applied to the live database.
 
-## Confirmed live schema and pricing
+## Confirmed live tables and policies
 
-- `delivery_orders` includes UUID id, customer/driver ids, pickup/dropoff addresses and nullable coordinates, required numeric distance and fee, cash payment fields, status, and created timestamp.
-- `profiles` has `role` and `is_active` columns. The role check allows customer, driver, and admin.
-- `driver_profiles` has driver type, vehicle details, verification status, availability, and approval timestamp.
-- `pricing_settings` is a singleton row with base fee EGP 15, price/km EGP 5, and minimum EGP 20.
+- `profiles`, `driver_profiles`, `pricing_settings`, `delivery_orders`, `driver_ratings`, `driver_order_dismissals`, and `forira_push_tokens` exist; RLS is enabled on the inspected public tables.
+- `profiles` includes `role` and `is_active`.
+- `driver_profiles` includes `current_lat`, `current_lng`, and `location_updated_at`.
+- The live policy `Drivers update own live location` permits only an approved captain to update their own location and enforces the Alexandria coordinate bounds (latitude 30.9–31.4, longitude 29.7–30.2).
+- A separate `Read own driver profile` SELECT policy and `FORIRA admin full access drivers` policy are present.
 
-## Confirmed RLS policies
+## Confirmed live grants
 
-- Orders: customer INSERT is constrained to their own customer_id, no driver, pending status, and cash payment; SELECT is limited to own or assigned orders; admins have an ALL policy.
-- Driver profiles: users may insert their own driver profile and read their own; admins have an ALL policy.
-- Pricing: SELECT policy is true; admins have an ALL policy.
-- Profiles: users may read their own profile; admins have an ALL policy.
-- `is_forira_admin()` is SECURITY DEFINER and checks the current user's profile role equals admin.
+The live project no longer has broad table-level UPDATE/DELETE/TRUNCATE grants for the public API roles on the inspected app tables.
 
-## Confirmed RLS flags
+- `authenticated`: SELECT on profiles, driver_profiles, pricing_settings, delivery_orders; INSERT on delivery_orders.
+- `anon`: SELECT on pricing_settings only.
+- `driver_profiles`: authenticated has narrow column UPDATE privileges for current_lat, current_lng, location_updated_at, is_available, and verification_status; driver registration INSERT privileges are column-limited.
 
-RLS is enabled on all four tables. FORCE ROW LEVEL SECURITY is false on all four. Do not enable FORCE blindly; table ownership and backend role behavior must be checked first.
+## Confirmed live Edge Functions
 
-## Confirmed table grants — security issue
+- `create-order`: ACTIVE, version 6, JWT verification enabled. Its deployed implementation validates the signed-in customer, checks coordinates inside Alexandria, requests a Geoapify driving route, calculates the quote, and inserts the order. It requires the server-side `GEOAPIFY_API_KEY`; whether that secret is currently configured was not verified.
+- `address-suggest`: ACTIVE, JWT verification enabled.
+- `forira-notify`: ACTIVE, JWT verification enabled.
+- `captain-phone-login`: ACTIVE, JWT verification disabled; its own authentication behavior should be reviewed before release.
 
-The supplied `information_schema.role_table_grants` output showed broad table-level privileges for both `anon` and `authenticated` on all four tables, including INSERT, UPDATE, DELETE, and TRUNCATE. The subsequent `has_table_privilege` check confirmed that both roles can TRUNCATE all four tables. RLS does not protect against TRUNCATE.
+## Customer live tracking
 
-## Prepared least-privilege migration
+The database contains the customer location RPC `forira_get_order_driver_location`; its execute privilege is limited to authenticated users. It verifies the requesting customer owns the active order before returning the assigned captain's coordinates.
 
-The repository contains `supabase/migrations/20261204000000_forira_least_privilege_grants.sql`. It revokes all table privileges from PUBLIC, anon, and authenticated, then grants:
-- authenticated: SELECT on all four tables;
-- anon: SELECT on pricing_settings only;
-- authenticated: INSERT on delivery_orders only.
+## Remaining security findings
 
-The migration preserves the current RLS checks for order INSERT. It intentionally does not grant client UPDATE/DELETE/TRUNCATE, driver self-management writes, or admin writes through the mobile client. Trusted server-side admin/driver workflows must be designed separately.
+Supabase Security Advisor currently reports:
+- Three SECURITY DEFINER RPCs callable by unauthenticated roles: `forira_cancel_driver_order`, `forira_rate_driver`, and `forira_set_customer_avatar`. Their bodies check `auth.uid()` and ownership, but unauthenticated EXECUTE is unnecessary. A corrective migration has been added in the rebuild branch: `20261207000003_restrict_anon_security_definer_rpcs.sql`. It has not been applied to production.
+- Leaked-password protection is disabled in Supabase Auth.
+- Other SECURITY DEFINER RPCs are executable by authenticated users for app workflows; review their authorization checks as part of the release security test.
 
-**Important:** This migration is prepared in GitHub but has not been applied to Supabase unless separately confirmed by a fresh privilege query. Review and run it in the Supabase SQL Editor, then re-run the grant audit to verify.
+## Release gates
 
-## Edge Function note
-
-The draft create-order function previously selected a nonexistent `profiles.active` field. The confirmed live column is `profiles.is_active`; the draft has been corrected to use that exact column. The function still requires a configured trusted routing service, coordinate collection in the app, deployment, and end-to-end tests. It is not deployed and order creation must remain disabled.
-
-## Current release gate
-
-Do not accept real orders yet. Required work still includes applying and verifying the least-privilege migration, verifying table ownership and function grants, configuring a production routing provider, adding safe coordinate capture/geocoding, deploying and testing the Edge Function, then implementing driver and admin workflows and real-device tests.
+1. Review and explicitly apply the pending branch migrations to production only after approval; then re-run grant, policy, and Security Advisor checks.
+2. Verify the `GEOAPIFY_API_KEY` secret and test real address suggestions, route quotes, and order creation using a test account.
+3. Confirm the SMS provider is configured and test phone OTP delivery end-to-end.
+4. Configure a restricted Google Maps Android SDK key for both app package IDs before building APKs.
+5. Test customer and captain apps on two physical Android devices: signup/login, map, order request, captain acceptance, live GPS, cancellation, completion, and rating.
+6. Do not treat CI typechecks as a substitute for APK builds or physical-device tests.
