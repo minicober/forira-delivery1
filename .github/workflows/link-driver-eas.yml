@@ -2,6 +2,11 @@ name: FORIRA Captain EAS Link
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - rebuild/uber-style-v1
+    paths:
+      - '.github/workflows/link-driver-eas.yml'
 
 permissions:
   contents: write
