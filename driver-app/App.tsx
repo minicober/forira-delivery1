@@ -66,6 +66,9 @@ export default function App() {
   const [completedOrders, setCompletedOrders] = useState<any[]>([]);
   const [completedFareTotal, setCompletedFareTotal] = useState(0);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [customerRatings, setCustomerRatings] = useState<Record<string, number>>({});
+  const [savedCustomerRatings, setSavedCustomerRatings] = useState<Record<string, number>>({});
+  const [ratingOrderBusy, setRatingOrderBusy] = useState<string | null>(null);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [orderContacts, setOrderContacts] = useState<Record<string, any>>({});
   const seenAvailableOrderIds = useRef<Set<string> | null>(null);
@@ -107,6 +110,18 @@ export default function App() {
     });
   }, [session]);
 
+  async function submitCustomerRating(orderId: string) {
+    if (!supabase || !customerRatings[orderId] || ratingOrderBusy || savedCustomerRatings[orderId]) return;
+    setRatingOrderBusy(orderId);
+    try {
+      const { error } = await supabase.rpc('forira_rate_customer', { p_order_id: orderId, p_rating: customerRatings[orderId], p_comment: null });
+      if (error) throw error;
+      setSavedCustomerRatings(old => ({ ...old, [orderId]: customerRatings[orderId] }));
+      Alert.alert('تم التقييم', 'شكرًا لك، تم تسجيل تقييم العميل.');
+    } catch (e) { Alert.alert('تعذر إرسال التقييم', e instanceof Error ? e.message : 'حاول مرة أخرى'); }
+    finally { setRatingOrderBusy(null); }
+  }
+
   async function loadCompletedHistory() {
     if (!supabase || !session) return;
     setHistoryLoading(true);
@@ -119,6 +134,11 @@ export default function App() {
       const rows = data || [];
       setCompletedOrders(rows);
       setCompletedFareTotal(rows.reduce((sum: number, row: any) => sum + Number(row.delivery_fee || 0), 0));
+      const { data: ratedRows, error: ratingError } = await supabase.from('customer_ratings').select('order_id,rating').eq('driver_id', session.user.id);
+      if (ratingError) throw ratingError;
+      const saved: Record<string, number> = {};
+      (ratedRows || []).forEach((item: any) => { saved[item.order_id] = Number(item.rating); });
+      setSavedCustomerRatings(saved);
     } catch (e) {
       Alert.alert('تعذر تحميل سجل الرحلات', e instanceof Error ? e.message : 'حاول مرة أخرى');
     } finally { setHistoryLoading(false); }
@@ -491,7 +511,7 @@ export default function App() {
       <View style={s.nextCard}>
         <View style={s.ordersHeader}><Text style={s.nextTitle}>سجل الرحلات المكتملة</Text><Pressable onPress={loadCompletedHistory} disabled={historyLoading} style={s.refreshButton}><Text style={s.refreshText}>{historyLoading?'جاري التحميل…':'تحديث ↻'}</Text></Pressable></View>
         <Text style={s.nextText}>إجمالي أجرة الرحلات المكتملة فقط: {completedFareTotal.toFixed(0)} جنيه. لا يشمل الطلبات الملغاة أو غير المكتملة، ولا يمثل صافي أرباح بعد أي عمولات.</Text>
-        {completedOrders.length===0 ? <Text style={s.nextText}>لا توجد رحلات مكتملة حتى الآن.</Text> : completedOrders.map(item=><View key={item.id} style={s.orderItem}><Text style={s.orderLine}>من: {item.pickup_address}</Text><Text style={s.orderLine}>إلى: {item.dropoff_address}</Text><Text style={s.orderMeta}>{Number(item.distance_km||0).toFixed(1)} كم • {Number(item.delivery_fee||0).toFixed(0)} جنيه</Text><Text style={s.nextText}>{new Date(item.created_at).toLocaleDateString('ar-EG')}</Text></View>)}
+        {completedOrders.length===0 ? <Text style={s.nextText}>لا توجد رحلات مكتملة حتى الآن.</Text> : completedOrders.map(item=><View key={item.id} style={s.orderItem}><Text style={s.orderLine}>من: {item.pickup_address}</Text><Text style={s.orderLine}>إلى: {item.dropoff_address}</Text><Text style={s.orderMeta}>{Number(item.distance_km||0).toFixed(1)} كم • {Number(item.delivery_fee||0).toFixed(0)} جنيه</Text><Text style={s.nextText}>{new Date(item.created_at).toLocaleDateString('ar-EG')}</Text><Text style={s.nextText}>تقييم العميل</Text><View style={{flexDirection:'row',justifyContent:'flex-end',gap:12,marginTop:7}}>{[1,2,3,4,5].map(n=><Pressable key={n} disabled={!!savedCustomerRatings[item.id]} onPress={()=>setCustomerRatings(old=>({...old,[item.id]:n}))}><Text style={{fontSize:28,color:n<=(savedCustomerRatings[item.id]||customerRatings[item.id]||0)?'#F4B928':'#CBD5E1'}}>★</Text></Pressable>)}</View>{savedCustomerRatings[item.id] ? <Text style={s.nextText}>تم إرسال تقييمك: {savedCustomerRatings[item.id]} من 5</Text> : <Pressable disabled={ratingOrderBusy===item.id || !customerRatings[item.id]} onPress={()=>submitCustomerRating(item.id)} style={[s.button,(!customerRatings[item.id]||ratingOrderBusy===item.id)&&s.dim]}><Text style={s.buttonText}>{ratingOrderBusy===item.id?'جاري الإرسال…':'إرسال تقييم العميل'}</Text></Pressable>}</View>)}
       </View>
       <View style={s.toolsTitle}><Text style={s.toolsTitleText}>بيانات الكابتن</Text></View>
       <View style={s.infoCard}><Text style={s.infoText}>نوع الحساب: {profile.driver_type==='company'?'تابع للشركة':'كابتن مستقل'}</Text><Text style={s.infoText}>المركبة: موتوسيكل 🛵</Text><Text style={s.infoText}>رقم اللوحة: {profile.vehicle_plate || 'غير مسجل'}</Text></View>
