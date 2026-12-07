@@ -1,0 +1,80 @@
+name: FORIRA Android APK builds
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - rebuild/uber-style-v1
+    paths:
+      - '.github/workflows/forira-android-build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-customer:
+    name: Build customer APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out FORIRA
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install EAS CLI and authenticate
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Verify customer preview environment
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          vars="$(eas env:list preview --format short 2>/dev/null)"
+          missing=()
+          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY GOOGLE_MAPS_API_KEY; do
+            if ! printf '%s\\n' "$vars" | grep -Fq "$name"; then missing+=("$name"); fi
+          done
+          if (("${#missing[@]}" > 0)); then
+            printf 'Missing EAS preview variables for customer app: %s\\n' "${missing[*]}"
+            exit 1
+          fi
+          echo "Customer preview environment contains all required variable names."
+      - name: Build customer APK
+        run: eas build --platform android --profile preview --non-interactive --wait
+
+  build-captain:
+    name: Build captain APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out FORIRA
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install EAS CLI and authenticate
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Verify captain preview environment
+        working-directory: driver-app
+        shell: bash
+        run: |
+          set -euo pipefail
+          vars="$(eas env:list preview --format short 2>/dev/null)"
+          missing=()
+          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY GOOGLE_MAPS_API_KEY; do
+            if ! printf '%s\\n' "$vars" | grep -Fq "$name"; then missing+=("$name"); fi
+          done
+          if (("${#missing[@]}" > 0)); then
+            printf 'Missing EAS preview variables for captain app: %s\\n' "${missing[*]}"
+            exit 1
+          fi
+          echo "Captain preview environment contains all required variable names."
+      - name: Build captain APK
+        working-directory: driver-app
+        run: eas build --platform android --profile preview --non-interactive --wait
