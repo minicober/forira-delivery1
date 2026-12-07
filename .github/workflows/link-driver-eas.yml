@@ -7,6 +7,7 @@ on:
       - rebuild/uber-style-v1
     paths:
       - '.github/workflows/link-driver-eas.yml'
+      - 'driver-app/app.json'
 
 permissions:
   contents: write
