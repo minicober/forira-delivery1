@@ -10,8 +10,8 @@ import { registerForiraPush } from './src/lib/push';
 import type { Session } from '@supabase/supabase-js';
 
 const NAVY = '#10264B';
-const ORANGE = '#F4B928';
-const MAP_HTML = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;background:#14283d}.leaflet-container{font:15px sans-serif;background:#14283d}.leaflet-control-zoom a{width:42px!important;height:42px!important;line-height:42px!important;font-size:24px!important;background:#fff!important;color:#18324b!important;border:0!important}.hint{position:absolute;z-index:1000;top:10px;left:10px;right:10px;background:rgba(15,34,53,.84);color:#fff;padding:11px 14px;border-radius:16px;text-align:center;font-size:13px;font-weight:800;pointer-events:none}</style></head><body><div id="map"></div><div class="hint">حدد نقطة الاستلام والتسليم على الخريطة</div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>const map=L.map('map',{zoomControl:true,scrollWheelZoom:false}).setView([31.2001,29.9187],13);L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,detectRetina:true,attribution:'© OpenStreetMap © CARTO'}).addTo(map);let pickup=null,dropoff=null,routeLine=null,routeShadow=null,routeRequest=0;function sendPoint(p){window.ReactNativeWebView.postMessage(JSON.stringify({type:'mapTap',lat:+p.lat.toFixed(6),lng:+p.lng.toFixed(6)}))}function pin(p,color,label){const marker=L.circleMarker([p.lat,p.lng],{radius:10,color:'#fff',weight:4,fillColor:color,fillOpacity:1}).bindTooltip(label,{permanent:true,direction:'top',offset:[0,-12]});return marker}async function drawRoute(a,b){const req=++routeRequest;[routeLine,routeShadow].forEach(x=>{if(x)map.removeLayer(x)});routeLine=routeShadow=null;if(!a||!b)return;try{const url='https://router.project-osrm.org/route/v1/driving/'+a.lng+','+a.lat+';'+b.lng+','+b.lat+'?overview=full&geometries=geojson';const response=await fetch(url);const data=await response.json();if(req!==routeRequest||!data.routes||!data.routes.length)return;const coords=data.routes[0].geometry.coordinates.map(p=>[p[1],p[0]]);routeShadow=L.polyline(coords,{color:'#061321',weight:12,opacity:.85,lineCap:'round',lineJoin:'round'}).addTo(map);routeLine=L.polyline(coords,{color:'#FFD02F',weight:7,opacity:1,lineCap:'round',lineJoin:'round'}).addTo(map);map.fitBounds(routeLine.getBounds().pad(.22))}catch(e){console.log('Route lookup failed',e)}}map.on('click',e=>sendPoint({lat:e.latlng.lat,lng:e.latlng.lng}));window.setPins=(a,b)=>{if(pickup)map.removeLayer(pickup);if(dropoff)map.removeLayer(dropoff);pickup=a?pin(a,'#F4B928','الاستلام').addTo(map):null;dropoff=b?pin(b,'#FF7A35','التسليم').addTo(map):null;if(a&&b)drawRoute(a,b);else{routeRequest++;[routeLine,routeShadow].forEach(x=>{if(x)map.removeLayer(x)});routeLine=routeShadow=null;if(a||b)map.setView([(a||b).lat,(a||b).lng],16)}};window.centerOn=(lat,lng)=>map.setView([lat,lng],17);</script></body></html>`;
+const ORANGE = '#22C7B8';
+const MAP_HTML = `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;width:100%;margin:0;background:#14283d}.leaflet-container{font:15px sans-serif;background:#14283d}.leaflet-control-zoom a{width:42px!important;height:42px!important;line-height:42px!important;font-size:24px!important;background:#fff!important;color:#18324b!important;border:0!important}.hint{position:absolute;z-index:1000;top:10px;left:10px;right:10px;background:rgba(15,34,53,.84);color:#fff;padding:11px 14px;border-radius:16px;text-align:center;font-size:13px;font-weight:800;pointer-events:none}</style></head><body><div id="map"></div><div class="hint">حدد نقطة الاستلام والتسليم على الخريطة</div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>const map=L.map('map',{zoomControl:true,scrollWheelZoom:false}).setView([31.2001,29.9187],13);L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,detectRetina:true,attribution:'© OpenStreetMap © CARTO'}).addTo(map);let pickup=null,dropoff=null,routeLine=null,routeShadow=null,routeRequest=0;function sendPoint(p){window.ReactNativeWebView.postMessage(JSON.stringify({type:'mapTap',lat:+p.lat.toFixed(6),lng:+p.lng.toFixed(6)}))}function pin(p,color,label){const marker=L.circleMarker([p.lat,p.lng],{radius:10,color:'#fff',weight:4,fillColor:color,fillOpacity:1}).bindTooltip(label,{permanent:true,direction:'top',offset:[0,-12]});return marker}async function drawRoute(a,b){const req=++routeRequest;[routeLine,routeShadow].forEach(x=>{if(x)map.removeLayer(x)});routeLine=routeShadow=null;if(!a||!b)return;try{const url='https://router.project-osrm.org/route/v1/driving/'+a.lng+','+a.lat+';'+b.lng+','+b.lat+'?overview=full&geometries=geojson';const response=await fetch(url);const data=await response.json();if(req!==routeRequest||!data.routes||!data.routes.length)return;const coords=data.routes[0].geometry.coordinates.map(p=>[p[1],p[0]]);routeShadow=L.polyline(coords,{color:'#061321',weight:12,opacity:.85,lineCap:'round',lineJoin:'round'}).addTo(map);routeLine=L.polyline(coords,{color:'#22D6C2',weight:7,opacity:1,lineCap:'round',lineJoin:'round'}).addTo(map);map.fitBounds(routeLine.getBounds().pad(.22))}catch(e){console.log('Route lookup failed',e)}}map.on('click',e=>sendPoint({lat:e.latlng.lat,lng:e.latlng.lng}));window.setPins=(a,b)=>{if(pickup)map.removeLayer(pickup);if(dropoff)map.removeLayer(dropoff);pickup=a?pin(a,'#F4B928','الاستلام').addTo(map):null;dropoff=b?pin(b,'#FF7A35','التسليم').addTo(map):null;if(a&&b)drawRoute(a,b);else{routeRequest++;[routeLine,routeShadow].forEach(x=>{if(x)map.removeLayer(x)});routeLine=routeShadow=null;if(a||b)map.setView([(a||b).lat,(a||b).lng],16)}};window.centerOn=(lat,lng)=>map.setView([lat,lng],17);</script></body></html>`;
 
 function LiveDriverMap({ tracking }: { tracking: any }) {
   const webRef = useRef<WebView>(null);
@@ -421,7 +421,7 @@ export default function App() {
       const pos=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced});
       const p={lat:pos.coords.latitude,lng:pos.coords.longitude};
       if(p.lat<30.9||p.lat>31.4||p.lng<29.7||p.lng>30.2){Alert.alert('خارج نطاق الخدمة','الموقع الحالي خارج نطاق التوصيل داخل الإسكندرية.');return;}
-      setMapTarget('pickup');setPickupPoint(p);
+      setMapTarget('dropoff');setPickupPoint(p);
       const places = await Location.reverseGeocodeAsync({ latitude: p.lat, longitude: p.lng });
       const place = places?.[0];
       const address = place ? [place.name, place.street, place.subregion, place.city].filter(Boolean).join('، ') : '';
@@ -431,6 +431,8 @@ export default function App() {
     } catch {Alert.alert('تعذر تحديد موقعك','تأكد من تشغيل خدمة الموقع وحاول مرة أخرى.');}
     finally {setLocationBusy(false);}
   }
+
+  useEffect(() => { if (session && !pickupPoint && !locationBusy) void useCurrentLocation(); }, [session]);
 
   async function handleSignOut() {
     if (!supabase) return;
@@ -535,188 +537,61 @@ export default function App() {
       setOrderBusy(false);
     }
   }
-
-  if (!authReady) return <SafeAreaView style={styles.safe}><ActivityIndicator size="large" color={ORANGE} /></SafeAreaView>;
-
-  return (
-    <SafeAreaView style={styles.safe}>
-      <StatusBar style="light" />
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <View style={styles.appHeader}>
-          <View style={styles.headerBrandBlock}>
-            <Text style={styles.headerBrand}>FORIRA</Text>
-            <Text style={styles.headerSubtitle}>توصيل أذكى.. أسرع.. أقرب</Text>
-          </View>
-          <View style={styles.headerCity}><Text style={styles.headerCityText}>الإسكندرية</Text><Text style={styles.headerCityPin}>●</Text></View>
+  if (!authReady) return <SafeAreaView style={styles.safe}><ActivityIndicator size="large" color={ORANGE}/></SafeAreaView>;
+  if (!session) return (
+    <SafeAreaView style={styles.authScreen}>
+      <StatusBar style="light"/>
+      <View style={styles.authBrandArea}><View style={styles.authLogo}><Text style={styles.authLogoText}>F</Text></View><Text style={styles.authBrand}>FORIRA</Text><Text style={styles.authLead}>مشوارك وطلباتك.. في مكان واحد</Text></View>
+      <ScrollView contentContainerStyle={styles.authPanel} keyboardShouldPersistTaps="handled">
+        <Text style={styles.authEyebrow}>{isSignUp?'انضم إلى فوريرا':'أهلاً بيك من جديد'}</Text><Text style={styles.authHeading}>{isSignUp?'أنشئ حسابك':'سجّل دخولك'}</Text><Text style={styles.authDescription}>استخدم رقم موبايلك أو بريدك الإلكتروني للمتابعة.</Text>
+        <View style={styles.authMethods}>
+          <Pressable onPress={()=>setAuthMethod('phone')} style={[styles.authMethod,authMethod==='phone'&&styles.authMethodActive]}><Text style={[styles.authMethodText,authMethod==='phone'&&styles.authMethodTextActive]}>رقم الموبايل</Text></Pressable>
+          <Pressable onPress={()=>setAuthMethod('email')} style={[styles.authMethod,authMethod==='email'&&styles.authMethodActive]}><Text style={[styles.authMethodText,authMethod==='email'&&styles.authMethodTextActive]}>البريد الإلكتروني</Text></Pressable>
         </View>
-
-        {!session ? (
-          <View style={styles.card}>
-            <Text style={styles.eyebrow}>أهلاً بيك في فوريرا</Text>
-            <Text style={styles.title}>{isSignUp ? 'حساب جديد في خطوات بسيطة' : 'سجّل دخولك وابدأ'}</Text>
-            <View style={styles.authMethods}>
-              <Pressable onPress={()=>setAuthMethod('email')} style={[styles.authMethod,authMethod==='email'&&styles.authMethodActive]}><Text style={[styles.authMethodText,authMethod==='email'&&styles.authMethodTextActive]}>البريد الإلكتروني</Text></Pressable>
-              <Pressable onPress={()=>setAuthMethod('phone')} style={[styles.authMethod,authMethod==='phone'&&styles.authMethodActive]}><Text style={[styles.authMethodText,authMethod==='phone'&&styles.authMethodTextActive]}>رقم الموبايل</Text></Pressable>
-            </View>
-            {authMethod==='email' ? <>
-              <Text style={styles.label}>البريد الإلكتروني</Text>
-              <TextInput value={email} onChangeText={setEmail} placeholder="name@example.com" placeholderTextColor="#98A5AC" style={styles.input} autoCapitalize="none" keyboardType="email-address" textAlign="left" />
-            </> : <>
-              <Text style={styles.label}>رقم الموبايل المصري</Text>
-              <TextInput value={phone} onChangeText={setPhone} placeholder="01012345678 أو +201012345678" placeholderTextColor="#98A5AC" style={styles.input} keyboardType="phone-pad" textAlign="left" />
-              <Text style={styles.authHint}>هنستخدم رقمك بصيغة مصر الدولية +20.</Text>
-            </>}
-            {phoneOtpPending && authMethod==='phone' && <>
-              <Text style={styles.label}>كود تأكيد الموبايل</Text>
-              <TextInput value={phoneOtp} onChangeText={setPhoneOtp} placeholder="••••••" placeholderTextColor="#98A5AC" style={styles.input} keyboardType="number-pad" maxLength={6} textAlign="center" />
-              <Pressable disabled={authBusy || phoneOtp.trim().length!==6} onPress={verifyPhoneSignupOtp} style={[styles.button,(authBusy || phoneOtp.trim().length!==6)&&styles.disabled]}><Text style={styles.buttonText}>{authBusy?'جاري التأكيد...':'تأكيد رقم الموبايل'}</Text></Pressable>
-            </>}
-            <Text style={styles.label}>كلمة المرور</Text>
-            <TextInput value={password} onChangeText={setPassword} placeholder="6 أحرف على الأقل" placeholderTextColor="#98A5AC" style={styles.input} secureTextEntry textAlign="right" />
-            <Pressable disabled={authBusy || !isSupabaseConfigured} onPress={handleAuth} style={[styles.button, (authBusy || !isSupabaseConfigured) && styles.disabled]}>
-              <Text style={styles.buttonText}>{authBusy ? 'جاري التنفيذ...' : isSignUp ? 'إنشاء حساب' : 'دخول إلى حسابي'}</Text>
-            </Pressable>
-            {!isSignUp && authMethod==='email' && <Pressable disabled={authBusy || !isSupabaseConfigured} onPress={forgotPassword} style={styles.switchButton}><Text style={styles.switchText}>نسيت كلمة المرور؟</Text></Pressable>}
-            <Pressable onPress={() => setIsSignUp(!isSignUp)} style={styles.switchButton}>
-              <Text style={styles.switchText}>{isSignUp ? 'عندي حساب بالفعل — تسجيل الدخول' : 'لسه جديد؟ أنشئ حسابك'}</Text>
-            </Pressable>
-            {!isSupabaseConfigured && <Text style={styles.note}>التسجيل سيعمل بعد إعداد اتصال قاعدة البيانات في نسخة التطبيق.</Text>}
-          </View>
-        ) : (
-          <>
-            <View style={styles.accountRow}>
-              <Pressable onPress={changeCustomerPhoto} disabled={avatarBusy} style={styles.avatar}>
-                {customerAvatar ? <Image source={{uri:customerAvatar}} style={{width:54,height:54,borderRadius:27}} /> : <Text style={styles.avatarText}>👋</Text>}
-              </Pressable>
-              <View style={styles.accountInfo}><Text style={styles.welcome}>أهلاً بيك</Text><Text style={styles.accountText} numberOfLines={1}>{session.user.email || session.user.phone || 'حساب عميل'}</Text><Pressable onPress={changeCustomerPhoto} disabled={avatarBusy}><Text style={styles.switchText}>{avatarBusy?'جاري رفع الصورة...':customerAvatar?'تغيير صورتك الشخصية':'إضافة صورتك الشخصية'}</Text></Pressable></View>
-              <Pressable onPress={handleSignOut}><Text style={styles.signOut}>خروج</Text></Pressable>
-            </View>
-            {userRole === 'admin' ? (
-              <View style={styles.adminCard}>
-                <Text style={styles.eyebrow}>لوحة إدارة FORIRA</Text>
-                <Text style={styles.title}>مراجعة طلبات الكباتن</Text>
-                <View style={styles.adminSummary}>
-                  <Text style={styles.adminSummaryText}>طلبات معلقة: {adminDrivers.filter(d => d.verification_status === 'pending').length}</Text>
-                  <Text style={styles.adminSummaryText}>معتمدون: {adminDrivers.filter(d => d.verification_status === 'approved').length}</Text>
-                </View>
-                <Pressable onPress={loadAdminDrivers} disabled={adminLoading} style={styles.adminRefresh}>
-                  <Text style={styles.adminRefreshText}>{adminLoading ? 'جاري التحديث...' : 'تحديث القائمة ↻'}</Text>
-                </Pressable>
-                {adminLoading && adminDrivers.length === 0 ? <ActivityIndicator color={ORANGE} /> :
-                  adminDrivers.length === 0 ? <Text style={styles.note}>لا توجد طلبات كباتن حتى الآن.</Text> :
-                  adminDrivers.map(driver => (
-                    <View key={driver.user_id} style={styles.driverReviewItem}>
-                      <Text style={styles.driverReviewName}>{driver.full_name || 'كابتن بدون اسم'}</Text>
-                      <Text style={styles.driverReviewMeta}>الهاتف: {driver.phone || 'غير مسجل'}</Text>
-                      <Text style={styles.driverReviewMeta}>الرقم القومي: {driver.national_id || 'غير مسجل'}</Text>
-                      <Text style={styles.driverReviewMeta}>نوع الحساب: {driver.driver_type === 'company' ? 'تابع للشركة' : 'مستقل'}</Text>
-                      <Text style={styles.driverReviewMeta}>المركبة: {driver.vehicle_type === 'motorcycle' ? 'موتوسيكل' : driver.vehicle_type || 'غير محدد'} • اللوحة: {driver.vehicle_plate || 'غير مسجلة'}</Text>
-                      <Text style={styles.driverReviewStatus}>الحالة: {driver.verification_status === 'approved' ? 'معتمد' : driver.verification_status === 'rejected' ? 'مرفوض' : 'قيد المراجعة'}</Text>
-                      {driver.verification_status === 'pending' && (
-                        <View style={styles.adminActions}>
-                          <Pressable disabled={reviewBusy} onPress={() => reviewDriver(driver.user_id, 'approved')} style={[styles.approveButton, reviewBusy && styles.disabled]}>
-                            <Text style={styles.adminActionText}>موافقة</Text>
-                          </Pressable>
-                          <Pressable disabled={reviewBusy} onPress={() => reviewDriver(driver.user_id, 'rejected')} style={[styles.rejectButton, reviewBusy && styles.disabled]}>
-                            <Text style={styles.adminActionText}>رفض</Text>
-                          </Pressable>
-                        </View>
-                      )}
-                    </View>
-                  ))}
-                <Text style={styles.note}>الموافقة لا تجعل الكابتن متاحًا تلقائيًا؛ يجب أن يفعّل استقبال الطلبات من تطبيق الكابتن.</Text>
-              </View>
-            ) : (
-              <>
-              <View style={styles.mapHero}>
-                <WebView ref={previewMapRef} originWhitelist={['*']} source={{html:MAP_HTML}} onMessage={handleMapMessage} onLoadEnd={()=>previewMapRef.current?.injectJavaScript(syncMapPins())} javaScriptEnabled domStorageEnabled scrollEnabled={false} style={styles.mapHeroWeb} />
-                <View pointerEvents="none" style={styles.mapHeroShade}><Text style={styles.mapHeroTitle}>FORIRA</Text><Text style={styles.mapHeroSubtitle}>مشوارك يبدأ من هنا</Text></View>
-              </View>
-              <View style={[styles.card,styles.mainCardOverlap]}>
-                {activeOrder?.status === 'delivered' && <View style={styles.orderStatusCard}><Text style={styles.title}>قيّم الكابتن</Text><Text style={styles.mapIntro}>تقييمك يساعدنا نحسّن الخدمة</Text><View style={{flexDirection:'row',justifyContent:'center',gap:12,marginVertical:10}}>{[1,2,3,4,5].map(n=><Pressable key={n} disabled={ratingSent} onPress={()=>setDriverRating(n)}><Text style={{fontSize:34,color:n<=driverRating?'#F5B400':'#B8C2C8'}}>★</Text></Pressable>)}</View>{ratingSent ? <Text style={styles.mapIntro}>✓ تم تسجيل تقييمك، شكرًا لك.</Text> : <Pressable disabled={ratingBusy} onPress={submitDriverRating} style={[styles.button,ratingBusy&&styles.disabled]}><Text style={styles.buttonText}>{ratingBusy?'جاري إرسال التقييم...':'إرسال التقييم'}</Text></Pressable>}</View>}
-                {activeOrder && activeOrder.status !== 'delivered' && activeOrder.status !== 'cancelled' && <View style={styles.orderStatusCard}>
-                  <Text style={styles.title}>متابعة آخر طلب</Text>
-                  <Text style={styles.mapIntro}>الحالة: {activeOrder.status === 'pending' ? 'في انتظار قبول كابتن' : activeOrder.status === 'accepted' ? 'الكابتن قبل الطلب' : activeOrder.status === 'arrived_pickup' ? 'الكابتن وصل لمكان الاستلام' : activeOrder.status === 'picked_up' ? 'تم الاستلام وفي الطريق للتسليم' : activeOrder.status === 'arrived_dropoff' ? 'الكابتن وصل لمكان التسليم' : 'تم إتمام الرحلة'}</Text>
-                  {['accepted','arrived_pickup','picked_up','arrived_dropoff'].includes(activeOrder.status) && <View style={{marginTop:10}}>
-                    <Text style={styles.mapIntro}>تابع الكابتن على الخريطة مباشرة</Text>
-                    {driverTracking && Number.isFinite(Number(driverTracking.pickup_lat)) && Number.isFinite(Number(driverTracking.dropoff_lat)) ?
-                      <LiveDriverMap tracking={driverTracking} /> :
-                      <View style={{height:110,alignItems:'center',justifyContent:'center',backgroundColor:'#F1F6F8',borderRadius:14,marginTop:10}}><ActivityIndicator color="#0D9488" /><Text style={styles.mapIntro}>جاري تحديد موقع الكابتن...</Text></View>}
-                    <Text style={styles.authHint}>يتم تحديث موقع الكابتن تلقائيًا أثناء الرحلة.</Text>
-                  </View>}
-                  {!!captainContact?.photo_url && <View style={{flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:10,marginVertical:8}}><Image source={{uri:captainContact.photo_url}} style={{width:58,height:58,borderRadius:29}} /><View style={{flex:1}}><Text style={styles.mapIntro}>{captainContact.name || 'كابتن فوريرا'}</Text><Text style={styles.mapIntro}>⭐ {Number(captainContact.average_rating || 0).toFixed(1)} ({captainContact.rating_count || 0} تقييم)</Text></View></View>}{!!captainContact?.phone && <Text style={styles.mapIntro}>هاتف الكابتن: {captainContact.phone}</Text>}
-                  {!captainContact?.phone && activeOrder.status === 'pending' && <Text style={styles.mapIntro}>سيظهر رقم الكابتن بعد قبول الطلب.</Text>}
-                  {activeOrder.status === 'pending' && <Pressable disabled={cancelBusy} onPress={cancelPendingOrder} style={[styles.cancelOrderButton, cancelBusy && styles.disabled]}><Text style={styles.cancelOrderText}>{cancelBusy ? 'جاري إلغاء الرحلة...' : 'إلغاء الرحلة'}</Text></Pressable>}
-                </View>}
-                <Text style={styles.eyebrow}>طلب جديد من FORIRA</Text>
-              <Text style={styles.title}>اختار نوع الخدمة</Text>
-              <View style={styles.mapActions}>
-                <Pressable onPress={()=>{setOrderType('package');setQuote(null);}} style={[styles.mapChoice,orderType==='package'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,orderType==='package'&&styles.mapChoiceTextActive]}>توصيل طلبات</Text></Pressable>
-                <Pressable onPress={()=>{setOrderType('passenger');setQuote(null);}} style={[styles.mapChoice,orderType==='passenger'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,orderType==='passenger'&&styles.mapChoiceTextActive]}>مشوار أفراد</Text></Pressable>
-              </View>
-              <Text style={styles.mapIntro}>{orderType==='passenger'?'مشوار لشخص واحد مع الكابتن على الموتوسيكل.':'هنوصل طلبك من مكان الاستلام إلى عنوان التسليم.'}</Text>
-              {showMap && <>
-              <Text style={styles.mapIntro}>اختار الاستلام أو التسليم ثم اضغط على المكان على الخريطة</Text>
-              <View style={styles.mapActions}>
-                <Pressable onPress={()=>setMapTarget('pickup')} style={[styles.mapChoice,mapTarget==='pickup'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='pickup'&&styles.mapChoiceTextActive]}>📍 الاستلام {pickupPoint?'✓':''}</Text></Pressable>
-                <Pressable onPress={()=>setMapTarget('dropoff')} style={[styles.mapChoice,mapTarget==='dropoff'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='dropoff'&&styles.mapChoiceTextActive]}>🏁 التسليم {dropoffPoint?'✓':''}</Text></Pressable>
-              </View>
-              
-              <Pressable onPress={()=>setMapExpanded(true)} style={styles.expandMapButton}><Text style={styles.expandMapText}>⛶ فتح الخريطة بحجم الشاشة</Text></Pressable>
-              <Modal visible={mapExpanded} animationType="slide" presentationStyle="fullScreen" onRequestClose={()=>setMapExpanded(false)}>
-                <SafeAreaView style={styles.fullMapScreen}>
-                  <View style={styles.fullMapHeader}><Text style={styles.fullMapTitle}>حدد مكان الاستلام والتسليم</Text><Pressable onPress={()=>setMapExpanded(false)} style={styles.closeMapButton}><Text style={styles.closeMapText}>إغلاق ✕</Text></Pressable></View>
-                  <View style={styles.fullMapActions}>
-                    <Pressable onPress={()=>setMapTarget('pickup')} style={[styles.mapChoice,mapTarget==='pickup'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='pickup'&&styles.mapChoiceTextActive]}>📍 الاستلام {pickupPoint?'✓':''}</Text></Pressable>
-                    <Pressable onPress={()=>setMapTarget('dropoff')} style={[styles.mapChoice,mapTarget==='dropoff'&&styles.mapChoiceActive]}><Text style={[styles.mapChoiceText,mapTarget==='dropoff'&&styles.mapChoiceTextActive]}>🏁 التسليم {dropoffPoint?'✓':''}</Text></Pressable>
-                  </View>
-                  <WebView ref={mapRef} originWhitelist={['*']} source={{html:MAP_HTML}} onMessage={handleMapMessage} onLoadEnd={()=>mapRef.current?.injectJavaScript(syncMapPins())} javaScriptEnabled domStorageEnabled style={styles.fullMapWeb} />
-                  <Pressable onPress={useCurrentLocation} disabled={locationBusy} style={styles.fullMapLocation}><Text style={styles.locationButtonText}>{locationBusy?'جاري تحديد موقعك...':'◎ تحديد موقعي الحالي للاستلام'}</Text></Pressable>
-                  <Text style={styles.fullMapHint}>اضغط على الخريطة لتحديد النقطة المختارة بالأعلى</Text>
-                </SafeAreaView>
-              </Modal>
-              </>}
-              <Pressable onPress={useCurrentLocation} disabled={locationBusy} style={styles.locationButton}><Text style={styles.locationButtonText}>{locationBusy?'جاري تحديد موقعك...':'◎ تحديد موقعي الحالي تلقائيًا للاستلام'}</Text></Pressable>
-              <Text style={styles.routeCaption}>اكتب العنوان واختره من القائمة المقترحة</Text>
-              <View style={styles.addressFieldBlock}>
-                <Text style={styles.label}>من — مكان الاستلام</Text>
-                <TextInput value={pickup} onFocus={()=>setActiveAddressField('pickup')} onChangeText={value=>{setPickup(value);setPickupPoint(null);setQuote(null);}} placeholder="مثال: سموحة، شارع فوزي معاذ" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
-                {activeAddressField==='pickup' && pickup.length>=3 && pickupSuggestions.length>0 && <View style={styles.suggestionList}>{pickupSuggestions.map((item,i)=><Pressable key={'p'+i} onPress={()=>chooseAddress('pickup',item)} style={styles.suggestionItem}><Text style={styles.suggestionPin}>●</Text><Text style={styles.suggestionText}>{item.label}</Text></Pressable>)}</View>}
-                {suggestionBusy==='pickup' && <Text style={styles.suggestionHint}>جاري البحث عن العنوان...</Text>}
-                {!!pickupPoint && <Text style={styles.selectedAddress}>✓ تم تحديد مكان الاستلام</Text>}
-              </View>
-              <View style={styles.addressFieldBlock}>
-                <Text style={styles.label}>إلى — مكان التسليم</Text>
-                <TextInput value={dropoff} onFocus={()=>setActiveAddressField('dropoff')} onChangeText={value=>{setDropoff(value);setDropoffPoint(null);setQuote(null);}} placeholder="مثال: محطة الرمل، شارع صفية زغلول" placeholderTextColor="#98A5AC" style={styles.input} textAlign="right" />
-                {activeAddressField==='dropoff' && dropoff.length>=3 && dropoffSuggestions.length>0 && <View style={styles.suggestionList}>{dropoffSuggestions.map((item,i)=><Pressable key={'d'+i} onPress={()=>chooseAddress('dropoff',item)} style={styles.suggestionItem}><Text style={styles.suggestionPin}>●</Text><Text style={styles.suggestionText}>{item.label}</Text></Pressable>)}</View>}
-                {suggestionBusy==='dropoff' && <Text style={styles.suggestionHint}>جاري البحث عن العنوان...</Text>}
-                {!!dropoffPoint && <Text style={styles.selectedAddress}>✓ تم تحديد مكان التسليم</Text>}
-              </View>
-              <Pressable onPress={useCurrentLocation} disabled={locationBusy} style={styles.locationButton}><Text style={styles.locationButtonText}>{locationBusy?'جاري تحديد موقعك...':'◎ استخدم موقعي الحالي للاستلام'}</Text></Pressable>
-              <Pressable onPress={()=>setShowMap(v=>!v)} style={styles.expandMapButton}><Text style={styles.expandMapText}>{showMap?'إخفاء الخريطة':'أو اختار مكان الاستلام والتسليم من الخريطة'}</Text></Pressable>
-              {orderType==='package' && <><Text style={styles.label}>تفاصيل الطلب (اختياري)</Text>
-              <TextInput value={details} onChangeText={setDetails} placeholder="قولنا محتويات الطلب أو أي معلومة للكابتن" placeholderTextColor="#98A5AC" style={[styles.input, styles.multiline]} multiline textAlign="right" /></>}
-              {orderType==='passenger' && <View style={styles.fareInfoCard}><Text style={styles.fareInfoTitle}>تعريفة مشاوير الأفراد</Text><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>15 جنيه</Text><Text style={styles.fareInfoLabel}>فتح العداد</Text></View><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>5 جنيه</Text><Text style={styles.fareInfoLabel}>سعر الكيلومتر</Text></View><Text style={styles.fareInfoHint}>الإجمالي = 15 جنيه فتح العداد + 5 جنيه لكل كيلومتر حسب مسار الطريق</Text></View>}
-              <View style={styles.priceCard}><View><Text style={styles.priceCaption}>{orderType==='passenger'?'أجرة المشوار حسب العداد والمسافة':'التكلفة الفعلية حسب الطريق'}</Text><Text style={styles.price}>{quote && quote.order_type === orderType ? `${Number(quote.delivery_fee).toFixed(0)} جنيه` : 'احسب السعر أولاً'}</Text>{quote && quote.order_type === orderType && <><Text style={styles.quoteDistance}>المسافة: {Number(quote.distance_km).toFixed(2)} كم</Text>{orderType==='passenger' && <Text style={styles.quoteDistance}>الحساب: 15 جنيه فتح العداد + {Number(quote.distance_km).toFixed(2)} × 5 جنيه</Text>}</>}</View><Text style={styles.priceIcon}>💰</Text></View>
-              <Pressable disabled={quoteBusy || orderBusy} onPress={calculateQuote} style={[styles.quoteButton,(quoteBusy || orderBusy)&&styles.disabled]}><Text style={styles.quoteButtonText}>{quoteBusy ? 'جاري حساب المسافة والسعر...' : 'احسب السعر والمسافة'}</Text></Pressable>
-              <Pressable disabled={orderBusy || !quote || quote.order_type !== orderType} onPress={submit} style={[styles.button,(orderBusy || !quote || quote.order_type !== orderType)&&styles.disabled]}><Text style={styles.buttonText}>{orderBusy ? 'جاري تأكيد الطلب...' : orderType === 'passenger' ? 'أكد واطلب مشوارك ←' : 'أكد واطلب التوصيل ←'}</Text></Pressable>
-              <Text style={styles.note}>السعر والمسافة محسوبان من مسار الطريق وإعدادات التسعير الحالية. الدفع نقدًا.</Text>
-              </View>
-              </>
-            )}
-          </>
-        )}
-
-        <View style={styles.features}>
-          <View style={styles.feature}><Text style={styles.featureIcon}>⚡</Text><Text style={styles.featureText}>سهل وسريع</Text></View>
-          <View style={styles.feature}><Text style={styles.featureIcon}>📍</Text><Text style={styles.featureText}>داخل إسكندرية</Text></View>
-          <View style={styles.feature}><Text style={styles.featureIcon}>🤝</Text><Text style={styles.featureText}>خدمة موثوقة</Text></View>
-        </View>
-        <View style={styles.footer}><Text style={styles.footerBrand}>FORIRA • الإسكندرية</Text><Text style={styles.status}>نسخة تطوير — ليست جاهزة للنشر التجاري بعد.</Text></View>
+        {authMethod==='email'?<><Text style={styles.label}>البريد الإلكتروني</Text><TextInput value={email} onChangeText={setEmail} placeholder="name@example.com" placeholderTextColor="#94A3B8" style={styles.input} autoCapitalize="none" keyboardType="email-address" textAlign="left"/></>:<><Text style={styles.label}>رقم الموبايل</Text><TextInput value={phone} onChangeText={setPhone} placeholder="01012345678" placeholderTextColor="#94A3B8" style={styles.input} keyboardType="phone-pad" textAlign="left"/></>}
+        {phoneOtpPending&&authMethod==='phone'&&<><Text style={styles.label}>كود التأكيد</Text><TextInput value={phoneOtp} onChangeText={setPhoneOtp} placeholder="••••••" placeholderTextColor="#94A3B8" style={styles.input} keyboardType="number-pad" maxLength={6} textAlign="center"/><Pressable disabled={authBusy||phoneOtp.trim().length!==6} onPress={verifyPhoneSignupOtp} style={[styles.primaryButton,(authBusy||phoneOtp.trim().length!==6)&&styles.disabled]}><Text style={styles.primaryButtonText}>تأكيد رقم الموبايل</Text></Pressable></>}
+        <Text style={styles.label}>كلمة المرور</Text><TextInput value={password} onChangeText={setPassword} placeholder="6 أحرف على الأقل" placeholderTextColor="#94A3B8" style={styles.input} secureTextEntry textAlign="right"/>
+        <Pressable disabled={authBusy||!isSupabaseConfigured} onPress={handleAuth} style={[styles.primaryButton,(authBusy||!isSupabaseConfigured)&&styles.disabled]}><Text style={styles.primaryButtonText}>{authBusy?'جاري التنفيذ...':isSignUp?'إنشاء حساب جديد':'دخول إلى حسابي'}</Text></Pressable>
+        {!isSignUp&&authMethod==='email'&&<Pressable onPress={forgotPassword} style={styles.textAction}><Text style={styles.textActionText}>نسيت كلمة المرور؟</Text></Pressable>}
+        <Pressable onPress={()=>{setIsSignUp(!isSignUp);setPhoneOtpPending(false);}} style={styles.authSwitch}><Text style={styles.authSwitchText}>{isSignUp?'عندي حساب بالفعل — تسجيل الدخول':'مستخدم جديد؟ أنشئ حسابك'}</Text></Pressable>
+        {!isSupabaseConfigured&&<Text style={styles.note}>التسجيل غير متاح قبل إعداد اتصال قاعدة البيانات.</Text>}
       </ScrollView>
     </SafeAreaView>
   );
-}
+  return <SafeAreaView style={styles.homeRoot}><StatusBar style="light"/>
+    {userRole==='admin'?<ScrollView contentContainerStyle={styles.adminScreen}><View style={styles.adminTop}><Text style={styles.adminBrand}>FORIRA</Text><Text style={styles.adminSub}>لوحة إدارة الكباتن</Text></View><View style={styles.adminCard}><Text style={styles.title}>طلبات انضمام الكباتن</Text><View style={styles.adminSummary}><Text style={styles.adminSummaryText}>طلبات معلقة: {adminDrivers.filter(d=>d.verification_status==='pending').length}</Text><Text style={styles.adminSummaryText}>معتمدون: {adminDrivers.filter(d=>d.verification_status==='approved').length}</Text></View><Pressable onPress={loadAdminDrivers} disabled={adminLoading} style={styles.adminRefresh}><Text style={styles.adminRefreshText}>{adminLoading?'جاري التحديث...':'تحديث القائمة ↻'}</Text></Pressable>{adminLoading&&adminDrivers.length===0?<ActivityIndicator color={ORANGE}/>:adminDrivers.map(driver=><View key={driver.user_id} style={styles.driverReviewItem}><Text style={styles.driverReviewName}>{driver.full_name||'كابتن بدون اسم'}</Text><Text style={styles.driverReviewMeta}>الهاتف: {driver.phone||'غير مسجل'}</Text><Text style={styles.driverReviewMeta}>المركبة: {driver.vehicle_type||'غير محدد'} • اللوحة: {driver.vehicle_plate||'غير مسجلة'}</Text><Text style={styles.driverReviewStatus}>الحالة: {driver.verification_status}</Text>{driver.verification_status==='pending'&&<View style={styles.adminActions}><Pressable disabled={reviewBusy} onPress={()=>reviewDriver(driver.user_id,'approved')} style={styles.approveButton}><Text style={styles.adminActionText}>موافقة</Text></Pressable><Pressable disabled={reviewBusy} onPress={()=>reviewDriver(driver.user_id,'rejected')} style={styles.rejectButton}><Text style={styles.adminActionText}>رفض</Text></Pressable></View>}</View>)}</View><Pressable onPress={handleSignOut} style={styles.signOutWide}><Text style={styles.signOut}>تسجيل الخروج</Text></Pressable></ScrollView>:
+    <View style={styles.homeRoot}>
+      <WebView ref={mapRef} originWhitelist={['*']} source={{html:MAP_HTML}} onMessage={handleMapMessage} onLoadEnd={()=>mapRef.current?.injectJavaScript(syncMapPins())} javaScriptEnabled domStorageEnabled style={styles.mapFull}/>
+      <View style={styles.homeTopBar}><View style={styles.topBrandGroup}><View style={styles.brandMark}><Text style={styles.brandMarkText}>F</Text></View><View><Text style={styles.topBrand}>FORIRA</Text><Text style={styles.topBrandSub}>الإسكندرية • توصيل ومشاوير</Text></View></View><Pressable onPress={changeCustomerPhoto} disabled={avatarBusy} style={styles.profileButton}>{customerAvatar?<Image source={{uri:customerAvatar}} style={styles.profileImage}/>:<Text style={styles.profileInitial}>👤</Text>}</Pressable></View>
+      <View style={styles.mapHintPill}><View style={styles.liveDot}/><Text style={styles.mapHintText}>{mapTarget==='pickup'?'اضغط لتحديد الاستلام':'اضغط لتحديد التسليم'}</Text></View>
+      <View style={styles.bottomSheet}><View style={styles.sheetHandle}/><ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
+        <View style={styles.sheetHeadingRow}><View style={{flex:1}}><Text style={styles.sheetTitle}>رايح فين النهارده؟</Text><Text style={styles.sheetSubtitle}>حدد مشوارك وهنوصلك بسهولة</Text></View><Pressable onPress={handleSignOut} style={styles.logoutMini}><Text style={styles.logoutMiniText}>خروج</Text></Pressable></View>
+        {activeOrder&&activeOrder.status!=='delivered'&&activeOrder.status!=='cancelled'&&<View style={styles.tripStatusCard}><View style={styles.tripStatusHeader}><Text style={styles.tripStatusTitle}>رحلتك الحالية</Text><View style={styles.statusLive}><View style={styles.liveDot}/><Text style={styles.statusLiveText}>مباشر</Text></View></View><Text style={styles.tripStatusText}>{activeOrder.status==='pending'?'بنبحث لك عن كابتن':activeOrder.status==='accepted'?'الكابتن قبل الرحلة وفي طريقه إليك':activeOrder.status==='arrived_pickup'?'الكابتن وصل لمكان الاستلام':activeOrder.status==='picked_up'?'تم الاستلام — في الطريق إليك':'الكابتن في طريقه للتسليم'}</Text>
+          {['accepted','arrived_pickup','picked_up','arrived_dropoff'].includes(activeOrder.status)&&(driverTracking?<LiveDriverMap tracking={driverTracking}/>:<View style={styles.trackingLoading}><ActivityIndicator color={ORANGE}/><Text style={styles.fieldHint}>جاري تحميل موقع الكابتن...</Text></View>)}
+          {!!captainContact?.photo_url&&<View style={styles.captainRow}><Image source={{uri:captainContact.photo_url}} style={styles.captainPhoto}/><View style={{flex:1}}><Text style={styles.captainName}>{captainContact.name||'كابتن فوريرا'}</Text><Text style={styles.fieldHint}>⭐ {Number(captainContact.average_rating||0).toFixed(1)} • {captainContact.rating_count||0} تقييم</Text></View></View>}
+          {!!captainContact?.phone&&<Text style={styles.fieldHint}>هاتف الكابتن: {captainContact.phone}</Text>}
+          {activeOrder.status==='pending'&&<Pressable disabled={cancelBusy} onPress={cancelPendingOrder} style={styles.cancelAction}><Text style={styles.cancelActionText}>{cancelBusy?'جاري الإلغاء...':'إلغاء الرحلة'}</Text></Pressable>}
+        </View>}
+        {activeOrder?.status==='delivered'&&<View style={styles.tripStatusCard}><Text style={styles.tripStatusTitle}>قيّم الكابتن</Text><View style={styles.ratingStars}>{[1,2,3,4,5].map(n=><Pressable key={n} disabled={ratingSent} onPress={()=>setDriverRating(n)}><Text style={[styles.ratingStar,{color:n<=driverRating?'#F4B928':'#CBD5E1'}]}>★</Text></Pressable>)}</View>{ratingSent?<Text style={styles.fieldHint}>تم تسجيل تقييمك، شكرًا لك.</Text>:<Pressable disabled={ratingBusy} onPress={submitDriverRating} style={styles.primaryButton}><Text style={styles.primaryButtonText}>إرسال التقييم</Text></Pressable>}</View>}
+        <Text style={styles.sectionLabel}>اختار الخدمة</Text><View style={styles.serviceRow}>
+          <Pressable onPress={()=>{setOrderType('package');setQuote(null);}} style={[styles.serviceOption,orderType==='package'&&styles.serviceOptionActive]}><Text style={styles.serviceEmoji}>📦</Text><Text style={[styles.serviceTitle,orderType==='package'&&styles.serviceTitleActive]}>توصيل طلبات</Text><Text style={styles.serviceCaption}>استلام وتسليم</Text></Pressable>
+          <Pressable onPress={()=>{setOrderType('passenger');setQuote(null);}} style={[styles.serviceOption,orderType==='passenger'&&styles.serviceOptionActive]}><Text style={styles.serviceEmoji}>🛵</Text><Text style={[styles.serviceTitle,orderType==='passenger'&&styles.serviceTitleActive]}>مشوار أفراد</Text><Text style={styles.serviceCaption}>مشوار مع كابتن</Text></Pressable>
+        </View>
+        <Text style={styles.sectionLabel}>تفاصيل المشوار</Text><View style={styles.routeFields}><View style={styles.routeRail}><View style={styles.pickupDot}/><View style={styles.routeDash}/><View style={styles.dropoffDot}/></View><View style={styles.routeInputs}>
+          <View style={styles.addressPanel}><View style={styles.addressPanelTop}><Text style={styles.addressLabel}>مكان الاستلام</Text><Text style={styles.autoBadge}>تحديد تلقائي</Text></View><Text style={styles.addressValue}>{pickup||'جاري تحديد موقعك...'}</Text><Pressable onPress={useCurrentLocation} disabled={locationBusy} style={styles.locationLink}><Text style={styles.locationLinkText}>{locationBusy?'جاري تحديد موقعك...':'◎ تحديث موقعي الحالي'}</Text></Pressable></View>
+          <View style={styles.addressPanel}><Text style={styles.addressLabel}>مكان التسليم</Text><TextInput value={dropoff} onFocus={()=>{setActiveAddressField('dropoff');setMapTarget('dropoff');}} onChangeText={v=>{setDropoff(v);setDropoffPoint(null);setQuote(null);}} placeholder="اكتب العنوان أو حدده من الخريطة" placeholderTextColor="#94A3B8" style={styles.destinationInput} textAlign="right"/>{activeAddressField==='dropoff'&&dropoff.length>=3&&dropoffSuggestions.length>0&&<View style={styles.suggestionList}>{dropoffSuggestions.map((item,i)=><Pressable key={'d'+i} onPress={()=>chooseAddress('dropoff',item)} style={styles.suggestionItem}><Text style={styles.suggestionPin}>●</Text><Text style={styles.suggestionText}>{item.label}</Text></Pressable>)}</View>}{suggestionBusy==='dropoff'&&<Text style={styles.fieldHint}>جاري البحث عن العنوان...</Text>}{!!dropoffPoint&&<Text style={styles.selectedAddress}>✓ تم تحديد مكان التسليم</Text>}</View>
+        </View></View>
+        <View style={styles.mapSelectRow}><Pressable onPress={()=>{setMapTarget('pickup');setActiveAddressField(null);}} style={[styles.mapSelectButton,mapTarget==='pickup'&&styles.mapSelectActive]}><Text style={[styles.mapSelectText,mapTarget==='pickup'&&styles.mapSelectTextActive]}>📍 تعديل الاستلام على الخريطة</Text></Pressable><Pressable onPress={()=>{setMapTarget('dropoff');setActiveAddressField(null);}} style={[styles.mapSelectButton,mapTarget==='dropoff'&&styles.mapSelectActive]}><Text style={[styles.mapSelectText,mapTarget==='dropoff'&&styles.mapSelectTextActive]}>🏁 تحديد التسليم</Text></Pressable></View>
+        {orderType==='package'&&<><Text style={styles.sectionLabel}>تفاصيل الطلب <Text style={styles.optionalText}>(اختياري)</Text></Text><TextInput value={details} onChangeText={setDetails} placeholder="أي تعليمات للكابتن" placeholderTextColor="#94A3B8" style={[styles.destinationInput,styles.detailsInput]} multiline textAlign="right"/></>}
+        {orderType==='passenger'&&<View style={styles.fareInfoCard}><Text style={styles.fareInfoTitle}>تعريفة مشاوير الأفراد</Text><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>15 جنيه</Text><Text style={styles.fareInfoLabel}>فتح العداد</Text></View><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>5 جنيه</Text><Text style={styles.fareInfoLabel}>سعر الكيلومتر</Text></View></View>}
+        <View style={styles.fareSummary}><View><Text style={styles.fareSummaryCaption}>السعر التقديري حسب الطريق</Text><Text style={styles.fareSummaryPrice}>{quote&&quote.order_type===orderType?Number(quote.delivery_fee).toFixed(0)+' جنيه':'احسب السعر أولاً'}</Text>{quote&&quote.order_type===orderType&&<Text style={styles.fieldHint}>المسافة: {Number(quote.distance_km).toFixed(2)} كم</Text>}</View><Text style={styles.fareSummaryIcon}>ج.م</Text></View>
+        <Pressable disabled={quoteBusy||orderBusy} onPress={calculateQuote} style={[styles.secondaryButton,(quoteBusy||orderBusy)&&styles.disabled]}><Text style={styles.secondaryButtonText}>{quoteBusy?'جاري حساب المسافة والسعر...':'احسب السعر والمسافة'}</Text></Pressable>
+        <Pressable disabled={orderBusy||!quote||quote.order_type!==orderType} onPress={submit} style={[styles.primaryButton,(orderBusy||!quote||quote.order_type!==orderType)&&styles.disabled]}><Text style={styles.primaryButtonText}>{orderBusy?'جاري تأكيد الطلب...':orderType==='passenger'?'أكد واطلب مشوارك':'أكد واطلب التوصيل'}</Text></Pressable>
+        <Text style={styles.sheetFootnote}>الدفع نقدًا • السعر والمسافة حسب مسار الطريق</Text>
+      </ScrollView></View>
+    </View>}
+  </SafeAreaView>;
+
 
 const styles = StyleSheet.create({
   safe:{flex:1,backgroundColor:'#F3F7FA'},
@@ -798,5 +673,14 @@ const styles = StyleSheet.create({
   featureText:{fontSize:10,color:'#29465C',fontWeight:'800',marginTop:5},
   footer:{alignItems:'center',padding:18},
   footerBrand:{fontWeight:'900',color:'#18324B'},
-  status:{fontSize:10,color:'#89969D',marginTop:5,textAlign:'center'}
+  status:{fontSize:10,color:'#89969D',marginTop:5,textAlign:'center'},
+  homeRoot:{flex:1,backgroundColor:'#102435'},mapFull:{...StyleSheet.absoluteFillObject},
+  authScreen:{flex:1,backgroundColor:'#102435',paddingHorizontal:18},authBrandArea:{alignItems:'center',paddingTop:35,paddingBottom:25},authLogo:{width:64,height:64,borderRadius:22,backgroundColor:'#22C7B8',alignItems:'center',justifyContent:'center',marginBottom:12},authLogoText:{fontSize:38,fontWeight:'900',color:'#082B35'},authBrand:{fontSize:29,fontWeight:'900',letterSpacing:3,color:'#FFFFFF'},authLead:{fontSize:13,color:'#B9D5D9',marginTop:7},authPanel:{backgroundColor:'#FFFFFF',borderRadius:27,padding:21,paddingBottom:30},authEyebrow:{color:'#159E95',fontSize:12,fontWeight:'900',textAlign:'right'},authHeading:{fontSize:27,fontWeight:'900',color:'#102A40',textAlign:'right',marginTop:6},authDescription:{fontSize:13,color:'#647789',textAlign:'right',marginTop:7,marginBottom:16},primaryButton:{backgroundColor:'#19B8AC',borderRadius:16,padding:17,alignItems:'center',justifyContent:'center',marginTop:13},primaryButtonText:{fontSize:15,fontWeight:'900',color:'#062F38'},secondaryButton:{backgroundColor:'#E8F7F5',borderWidth:1,borderColor:'#BDEAE4',borderRadius:15,padding:15,alignItems:'center',marginTop:13},secondaryButtonText:{fontSize:14,fontWeight:'900',color:'#087E78'},textAction:{alignItems:'center',padding:12},textActionText:{fontSize:13,fontWeight:'800',color:'#118C84'},authSwitch:{alignItems:'center',padding:15,marginTop:4},authSwitchText:{fontSize:13,fontWeight:'900',color:'#102A40'},
+  homeTopBar:{position:'absolute',top:8,left:15,right:15,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},topBrandGroup:{flexDirection:'row',alignItems:'center',gap:10},brandMark:{width:43,height:43,borderRadius:15,backgroundColor:'#22C7B8',alignItems:'center',justifyContent:'center',borderWidth:2,borderColor:'#FFFFFF'},brandMarkText:{fontSize:25,fontWeight:'900',color:'#082B35'},topBrand:{fontSize:19,fontWeight:'900',color:'#FFFFFF',letterSpacing:2,textShadowColor:'#102435',textShadowRadius:8},topBrandSub:{fontSize:10,fontWeight:'700',color:'#E0F4F2',textShadowColor:'#102435',textShadowRadius:8,marginTop:1},profileButton:{width:44,height:44,borderRadius:16,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center',borderWidth:2,borderColor:'#22C7B8'},profileImage:{width:40,height:40,borderRadius:14},profileInitial:{fontSize:21},mapHintPill:{position:'absolute',top:64,alignSelf:'center',flexDirection:'row',alignItems:'center',gap:8,backgroundColor:'rgba(8,29,43,0.88)',paddingHorizontal:15,paddingVertical:9,borderRadius:22,borderWidth:1,borderColor:'rgba(255,255,255,0.2)'},liveDot:{width:7,height:7,borderRadius:4,backgroundColor:'#29D6B9'},mapHintText:{fontSize:11,fontWeight:'800',color:'#FFFFFF'},
+  bottomSheet:{position:'absolute',left:0,right:0,bottom:0,maxHeight:'73%',backgroundColor:'#FFFFFF',borderTopLeftRadius:27,borderTopRightRadius:27,paddingTop:9,shadowColor:'#001522',shadowOpacity:0.22,shadowRadius:18,shadowOffset:{width:0,height:-5},elevation:18},sheetHandle:{width:43,height:5,borderRadius:3,backgroundColor:'#D5E1E5',alignSelf:'center',marginBottom:9},sheetContent:{paddingHorizontal:18,paddingBottom:26},sheetHeadingRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:15},sheetTitle:{fontSize:22,fontWeight:'900',color:'#102A40',textAlign:'right'},sheetSubtitle:{fontSize:12,color:'#70818C',textAlign:'right',marginTop:4},logoutMini:{paddingHorizontal:13,paddingVertical:8,borderRadius:12,backgroundColor:'#F0F5F6'},logoutMiniText:{fontSize:11,fontWeight:'900',color:'#60727D'},sectionLabel:{fontSize:14,fontWeight:'900',color:'#18384A',textAlign:'right',marginTop:15,marginBottom:9},
+  serviceRow:{flexDirection:'row',gap:10},serviceOption:{flex:1,borderWidth:1.5,borderColor:'#E1EAED',borderRadius:17,padding:13,alignItems:'center',backgroundColor:'#F8FAFB'},serviceOptionActive:{backgroundColor:'#E7F8F5',borderColor:'#19B8AC'},serviceEmoji:{fontSize:25,marginBottom:5},serviceTitle:{fontSize:13,fontWeight:'900',color:'#243F4E'},serviceTitleActive:{color:'#087F78'},serviceCaption:{fontSize:10,color:'#82929B',marginTop:3},
+  routeFields:{flexDirection:'row',alignItems:'stretch'},routeRail:{width:24,alignItems:'center',paddingTop:17},pickupDot:{width:12,height:12,borderRadius:6,backgroundColor:'#1CB89F',borderWidth:2,borderColor:'#D9F5EF'},routeDash:{height:45,width:2,borderStyle:'dashed',borderWidth:1,borderColor:'#B8C9CF',marginVertical:4},dropoffDot:{width:12,height:12,borderRadius:3,backgroundColor:'#F28B50',transform:[{rotate:'45deg'}]},routeInputs:{flex:1,gap:9},addressPanel:{borderWidth:1,borderColor:'#E4ECEF',backgroundColor:'#F9FBFC',borderRadius:15,padding:12},addressPanelTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},addressLabel:{fontSize:11,fontWeight:'900',color:'#667A85',textAlign:'right'},autoBadge:{fontSize:9,fontWeight:'900',color:'#07877D',backgroundColor:'#DDF7F1',paddingHorizontal:8,paddingVertical:4,borderRadius:9},addressValue:{fontSize:13,fontWeight:'800',color:'#18384A',textAlign:'right',marginTop:7},locationLink:{alignSelf:'flex-end',marginTop:7,paddingVertical:3},locationLinkText:{fontSize:11,fontWeight:'900',color:'#0B9B91'},destinationInput:{fontSize:13,color:'#18384A',textAlign:'right',paddingVertical:9,paddingHorizontal:0},detailsInput:{borderWidth:1,borderColor:'#E1EAED',borderRadius:14,padding:13,minHeight:75,textAlignVertical:'top',backgroundColor:'#FAFCFC'},fieldHint:{fontSize:11,color:'#72858F',textAlign:'right',marginTop:5},mapSelectRow:{flexDirection:'row',gap:8,marginTop:10},mapSelectButton:{flex:1,borderRadius:12,paddingVertical:10,paddingHorizontal:7,alignItems:'center',backgroundColor:'#F1F5F6',borderWidth:1,borderColor:'#E2EAED'},mapSelectActive:{backgroundColor:'#E4F8F4',borderColor:'#A7E4DA'},mapSelectText:{fontSize:10,fontWeight:'800',color:'#617680'},mapSelectTextActive:{color:'#087F78'},optionalText:{fontSize:10,color:'#95A3AA',fontWeight:'500'},
+  fareSummary:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',backgroundColor:'#EAF8F5',borderWidth:1,borderColor:'#C9EEE7',borderRadius:17,padding:15,marginTop:17},fareSummaryCaption:{fontSize:11,color:'#557B78',fontWeight:'700'},fareSummaryPrice:{fontSize:23,fontWeight:'900',color:'#0A615D',marginTop:4},fareSummaryIcon:{fontSize:14,fontWeight:'900',color:'#0A8178',backgroundColor:'#D2F2EB',padding:12,borderRadius:13},sheetFootnote:{fontSize:10,color:'#91A0A7',textAlign:'center',marginTop:12},
+  tripStatusCard:{backgroundColor:'#F1FAF8',borderWidth:1,borderColor:'#CBEDE6',borderRadius:17,padding:14,marginBottom:13},tripStatusHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},tripStatusTitle:{fontSize:14,fontWeight:'900',color:'#123E43',textAlign:'right'},statusLive:{flexDirection:'row',alignItems:'center',gap:5,backgroundColor:'#DDF7EF',paddingHorizontal:9,paddingVertical:5,borderRadius:12},statusLiveText:{fontSize:10,fontWeight:'900',color:'#087F64'},tripStatusText:{fontSize:12,fontWeight:'800',color:'#345A5C',textAlign:'right',marginTop:8},trackingLoading:{height:90,alignItems:'center',justifyContent:'center',gap:8},captainRow:{flexDirection:'row',alignItems:'center',gap:10,marginTop:12},captainPhoto:{width:45,height:45,borderRadius:23},captainName:{fontSize:13,fontWeight:'900',color:'#173D43',textAlign:'right'},cancelAction:{backgroundColor:'#FFF0EF',borderWidth:1,borderColor:'#F3C4C0',borderRadius:12,padding:12,alignItems:'center',marginTop:10},cancelActionText:{fontSize:13,fontWeight:'900',color:'#B83D35'},ratingStars:{flexDirection:'row',justifyContent:'center',gap:10,marginVertical:10},ratingStar:{fontSize:32},adminScreen:{flexGrow:1,backgroundColor:'#F1F6F7',padding:16,paddingTop:24},adminTop:{backgroundColor:'#102A40',borderRadius:20,padding:20,marginBottom:14},adminBrand:{fontSize:22,fontWeight:'900',letterSpacing:2,color:'#FFFFFF',textAlign:'right'},adminSub:{fontSize:13,color:'#BCE9E4',textAlign:'right',marginTop:4},signOutWide:{backgroundColor:'#FFFFFF',borderRadius:14,padding:13,alignItems:'center'}
+
 });
