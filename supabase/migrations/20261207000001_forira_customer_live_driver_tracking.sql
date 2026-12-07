@@ -25,5 +25,5 @@ begin
   return jsonb_build_object('status',v_order.status,'pickup_lat',v_order.pickup_lat,'pickup_lng',v_order.pickup_lng,'dropoff_lat',v_order.dropoff_lat,'dropoff_lng',v_order.dropoff_lng,'latitude',v_location.current_lat,'longitude',v_location.current_lng,'location_updated_at',v_location.location_updated_at);
 end;
 $function$;
-revoke all on function public.forira_get_order_driver_location(uuid) from public;
+revoke all on function public.forira_get_order_driver_location(uuid) from public, anon, authenticated;
 grant execute on function public.forira_get_order_driver_location(uuid) to authenticated;
