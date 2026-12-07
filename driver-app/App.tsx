@@ -237,10 +237,10 @@ export default function App() {
     if (!session || profile?.verification_status !== 'approved' || !profile?.is_available) return;
     const timer = setInterval(() => { loadAssignedOrders(); }, 12000);
     return () => clearInterval(timer);
-  }, [session, profile?.verification_status, profile?.is_available]);
+  }, [session, profile?.verification_status, profile?.is_available, orders.length]);
 
   useEffect(() => {
-    if (!session || profile?.verification_status !== 'approved' || !profile?.is_available || !supabase) return;
+    if (!session || profile?.verification_status !== 'approved' || (!profile?.is_available && orders.length === 0) || !supabase) return;
     let active = true;
     let subscription: any = null;
     const start = async () => {
