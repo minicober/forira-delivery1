@@ -5,7 +5,6 @@ on:
   push:
     branches:
       - main
-      - rebuild/uber-style-v1
     paths:
       - '.github/workflows/forira-free-android.yml'
 
@@ -35,9 +34,11 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
 
       - name: Install EAS CLI and authenticate
         uses: expo/expo-github-action@v8
@@ -66,18 +67,21 @@ jobs:
           cp .env.local .env
           cp .env.local driver-app/.env
 
-      - name: Build customer APK
+      - name: Build customer APK and verify embedded JS
         run: |
           set -euo pipefail
           npm install --no-audit --no-fund
           npx expo prebuild --platform android --clean --non-interactive
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
           mkdir -p ../dist
-          cp app/build/outputs/apk/debug/app-debug.apk ../dist/FORIRA-Customer.apk
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          unzip -l "$APK" | grep -Eq 'assets/index.android.bundle|assets/.+\.bundle' || { echo 'Customer APK missing embedded JS bundle'; exit 1; }
+          cp "$APK" ../dist/FORIRA-Customer.apk
 
-      - name: Build captain APK
+      - name: Build captain APK and verify embedded JS
         working-directory: driver-app
         run: |
           set -euo pipefail
@@ -85,23 +89,26 @@ jobs:
           npx expo prebuild --platform android --clean --non-interactive
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
           mkdir -p ../../dist
-          cp app/build/outputs/apk/debug/app-debug.apk ../../dist/FORIRA-Captain.apk
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          unzip -l "$APK" | grep -Eq 'assets/index.android.bundle|assets/.+\.bundle' || { echo 'Captain APK missing embedded JS bundle'; exit 1; }
+          cp "$APK" ../../dist/FORIRA-Captain.apk
 
-      - name: Upload both APKs as workflow artifact
+      - name: Upload both APKs
         uses: actions/upload-artifact@v4
         with:
-          name: FORIRA-Android-APKs
+          name: FORIRA-Android-APKs-Fixed
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish permanent public download links
+      - name: Publish fixed APK download links
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: forira-android-v1.0.1
-          name: FORIRA Android Apps v1.0.1
+          tag_name: forira-android-fixed-${{ github.run_number }}
+          name: FORIRA Android Apps - Fixed Build ${{ github.run_number }}
           draft: false
           prerelease: false
           files: |
