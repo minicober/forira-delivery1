@@ -1,4 +1,4 @@
-name: FORIRA Free Android APK Builder
+name: FORIRA Standalone Release APK Builder
 
 on:
   workflow_dispatch:
@@ -70,11 +70,12 @@ jobs:
       - name: Build customer APK and verify embedded JS
         run: |
           set -euo pipefail
+          export NODE_ENV=production
           npm install --no-audit --no-fund
           npx expo prebuild --platform android --clean --non-interactive
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew --no-daemon clean assembleRelease
           mkdir -p ../dist
           APK=app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
