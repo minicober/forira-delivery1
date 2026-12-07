@@ -315,11 +315,16 @@ export default function App() {
   }
 
   function normalizedEgyptianPhone(value: string) {
-    const digits = value.replace(/[^0-9]/g, '');
-    if (digits.startsWith('0020')) return '+' + digits.slice(2);
-    if (digits.startsWith('20')) return '+' + digits;
-    if (digits.startsWith('0')) return '+2' + digits;
-    return '+' + digits;
+    // Accept Arabic-Indic and Persian digits, spaces, dashes, and common Egyptian formats.
+    const ascii = value
+      .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+      .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
+    const digits = ascii.replace(/[^0-9]/g, '');
+    let national = digits;
+    if (digits.startsWith('0020')) national = digits.slice(4);
+    else if (digits.startsWith('20')) national = digits.slice(2);
+    else if (digits.startsWith('0')) national = digits.slice(1);
+    return /^1[0125][0-9]{8}$/.test(national) ? '+20' + national : '';
   }
 
   async function handleAuth() {
@@ -329,11 +334,11 @@ export default function App() {
     }
     const cleanEmail = email.trim().toLowerCase();
     const cleanPhone = normalizedEgyptianPhone(phone);
-    if ((authMethod === 'email' && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cleanEmail)) ||
-        (authMethod === 'phone' && !/^\\+201[0125][0-9]{8}$/.test(cleanPhone)) || password.length < 6) {
+    if ((authMethod === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) ||
+        (authMethod === 'phone' && !/^\+201[0125][0-9]{8}$/.test(cleanPhone)) || password.length < 6) {
       Alert.alert('راجع البيانات', authMethod === 'email'
         ? 'اكتب بريدًا إلكترونيًا صحيحًا وكلمة مرور لا تقل عن 6 أحرف.'
-        : 'اكتب رقم موبايل مصري صحيحًا مثل 01012345678 وكلمة مرور لا تقل عن 6 أحرف.');
+        : 'اكتب رقم موبايل مصري صحيحًا مثل 01012345678 أو +201012345678 وكلمة مرور لا تقل عن 6 أحرف.');
       return;
     }
     setAuthBusy(true);
@@ -370,7 +375,7 @@ export default function App() {
   async function verifyPhoneSignupOtp() {
     if (!supabase || !phoneOtpPending) return;
     const cleanPhone = normalizedEgyptianPhone(phone);
-    if (!/^\\+201[0125][0-9]{8}$/.test(cleanPhone) || !/^\\d{6}$/.test(phoneOtp.trim())) {
+    if (!/^\+201[0125][0-9]{8}$/.test(cleanPhone) || !/^\d{6}$/.test(phoneOtp.trim())) {
       Alert.alert('راجع كود التأكيد', 'اكتب كود SMS المكوّن من 6 أرقام.');
       return;
     }
