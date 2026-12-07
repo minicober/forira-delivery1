@@ -72,9 +72,9 @@ jobs:
           npx expo prebuild --platform android --clean --non-interactive
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
           mkdir -p ../dist
-          cp app/build/outputs/apk/debug/app-debug.apk ../dist/FORIRA-Customer.apk
+          cp app/build/outputs/apk/release/app-release.apk ../dist/FORIRA-Customer.apk
 
       - name: Build captain APK
         working-directory: driver-app
