@@ -13,7 +13,7 @@ on:
       - 'supabase/migrations/**'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-apks:
@@ -80,7 +80,10 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
           mkdir -p ../dist
-          cp app/build/outputs/apk/release/app-release.apk ../dist/FORIRA-Customer.apk
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          unzip -l "$APK" | grep -q 'assets/index.android.bundle' || { echo 'Customer APK is missing embedded JS bundle'; exit 1; }
+          cp "$APK" ../dist/FORIRA-Customer.apk
 
       - name: Build captain APK
         working-directory: driver-app
@@ -92,12 +95,28 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
           mkdir -p ../../dist
-          cp app/build/outputs/apk/release/app-release.apk ../../dist/FORIRA-Captain.apk
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          unzip -l "$APK" | grep -q 'assets/index.android.bundle' || { echo 'Captain APK is missing embedded JS bundle'; exit 1; }
+          cp "$APK" ../../dist/FORIRA-Captain.apk
 
       - name: Upload both APKs
         uses: actions/upload-artifact@v4
         with:
-          name: FORIRA-Android-APKs
+          name: FORIRA-Android-APKs-Fixed
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish fixed APK download links
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: forira-android-fixed-${{ github.run_number }}
+          name: FORIRA Android Apps - Fixed Build ${{ github.run_number }}
+          draft: false
+          prerelease: false
+          files: |
+            dist/FORIRA-Customer.apk
+            dist/FORIRA-Captain.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
