@@ -471,6 +471,41 @@ export default function App() {
     } finally { setHistoryBusy(false); }
   }
 
+  async function loadChatMessages() {
+    if (!supabase || !session || !activeOrder?.id) return;
+    const { data, error } = await supabase.from('order_chat_messages')
+      .select('id, order_id, sender_id, message, created_at')
+      .eq('order_id', activeOrder.id).order('created_at', { ascending: true }).limit(100);
+    if (error) { Alert.alert('تعذر تحميل المحادثة', error.message); return; }
+    setChatMessages(data || []);
+  }
+
+  useEffect(() => {
+    if (!chatOpen || !session || !supabase || !activeOrder?.id) return;
+    void loadChatMessages();
+    const channel = supabase.channel('customer-chat-' + activeOrder.id)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'order_chat_messages', filter: 'order_id=eq.' + activeOrder.id },
+        payload => setChatMessages(old => old.some(m => m.id === payload.new.id) ? old : [...old, payload.new]))
+      .subscribe();
+    return () => { void supabase?.removeChannel(channel); };
+  }, [chatOpen, activeOrder?.id, session]);
+
+  async function sendChatMessage() {
+    const message = chatText.trim();
+    if (!supabase || !session || !activeOrder?.id || !message || chatBusy || message.length > 1000) return;
+    setChatBusy(true);
+    try {
+      const { error } = await supabase.from('order_chat_messages').insert({
+        order_id: activeOrder.id, sender_id: session.user.id, message,
+      });
+      if (error) throw error;
+      setChatText('');
+      await loadChatMessages();
+    } catch (error) {
+      Alert.alert('تعذر إرسال الرسالة', error instanceof Error ? error.message : 'حاول مرة أخرى.');
+    } finally { setChatBusy(false); }
+  }
+
   async function submitDriverRating() {
     if (!supabase || !activeOrder?.id || ratingBusy || ratingSent) return;
     setRatingBusy(true);
@@ -568,6 +603,21 @@ export default function App() {
     </SafeAreaView>
   );
   return <SafeAreaView style={styles.homeRoot}><StatusBar style="light"/>
+    {chatOpen&&<View style={{position:'absolute',top:0,left:0,right:0,bottom:0,zIndex:40,backgroundColor:'#F5F8F9',paddingTop:25}}>
+      <View style={{padding:16,flexDirection:'row',justifyContent:'space-between',alignItems:'center',backgroundColor:'#102A40'}}>
+        <Text style={{fontSize:19,fontWeight:'900',color:'#FFFFFF'}}>محادثة الكابتن</Text>
+        <Pressable onPress={()=>setChatOpen(false)}><Text style={{color:'#FFFFFF',fontWeight:'900'}}>إغلاق ✕</Text></Pressable>
+      </View>
+      <ScrollView style={{flex:1}} contentContainerStyle={{padding:14,gap:9}}>
+        {chatMessages.length===0?<Text style={styles.fieldHint}>ابدأ المحادثة مع الكابتن.</Text>:chatMessages.map(m=><View key={m.id} style={{alignSelf:m.sender_id===session?.user.id?'flex-end':'flex-start',maxWidth:'85%',backgroundColor:m.sender_id===session?.user.id?'#DDF7F1':'#FFFFFF',padding:12,borderRadius:14}}>
+          <Text style={{color:'#18384A',textAlign:'right'}}>{m.message}</Text><Text style={{fontSize:9,color:'#75858C',marginTop:4}}>{new Date(m.created_at).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})}</Text>
+        </View>)}
+      </ScrollView>
+      <View style={{padding:12,flexDirection:'row',gap:8,backgroundColor:'#FFFFFF'}}>
+        <TextInput value={chatText} onChangeText={setChatText} placeholder="اكتب رسالتك..." maxLength={1000} style={[styles.input,{flex:1,marginBottom:0,textAlign:'right'}]}/>
+        <Pressable disabled={chatBusy||!chatText.trim()} onPress={sendChatMessage} style={[styles.primaryButton,{marginTop:0,justifyContent:'center'}]}><Text style={styles.primaryButtonText}>{chatBusy?'...':'إرسال'}</Text></Pressable>
+      </View>
+    </View>}
     {showHistory&&<View style={{position:'absolute',top:0,left:0,right:0,bottom:0,zIndex:30,backgroundColor:'#F5F8F9',paddingTop:25}}><View style={{padding:16,flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={styles.sheetTitle}>سجل الرحلات</Text><Pressable onPress={()=>setShowHistory(false)}><Text style={styles.textActionText}>رجوع ✕</Text></Pressable></View><ScrollView contentContainerStyle={{padding:16}}>{historyBusy?<ActivityIndicator color={ORANGE}/>:tripHistory.length===0?<Text style={styles.fieldHint}>لا توجد رحلات سابقة.</Text>:tripHistory.map(item=><View key={item.id} style={styles.tripStatusCard}><Text style={styles.fieldHint}>من: {item.pickup_address}</Text><Text style={styles.fieldHint}>إلى: {item.dropoff_address}</Text><Text style={styles.tripStatusText}>{item.status==='delivered'?'مكتملة':'ملغاة'} • {Number(item.delivery_fee||0).toFixed(0)} جنيه • {new Date(item.created_at).toLocaleDateString('ar-EG')}</Text></View>)}</ScrollView></View>}\n    {userRole==='admin'?<ScrollView contentContainerStyle={styles.adminScreen}><View style={styles.adminTop}><Text style={styles.adminBrand}>FORIRA</Text><Text style={styles.adminSub}>لوحة إدارة الكباتن</Text></View><View style={styles.adminCard}><Text style={styles.title}>طلبات انضمام الكباتن</Text><View style={styles.adminSummary}><Text style={styles.adminSummaryText}>طلبات معلقة: {adminDrivers.filter(d=>d.verification_status==='pending').length}</Text><Text style={styles.adminSummaryText}>معتمدون: {adminDrivers.filter(d=>d.verification_status==='approved').length}</Text></View><Pressable onPress={loadAdminDrivers} disabled={adminLoading} style={styles.adminRefresh}><Text style={styles.adminRefreshText}>{adminLoading?'جاري التحديث...':'تحديث القائمة ↻'}</Text></Pressable>{adminLoading&&adminDrivers.length===0?<ActivityIndicator color={ORANGE}/>:adminDrivers.map(driver=><View key={driver.user_id} style={styles.driverReviewItem}><Text style={styles.driverReviewName}>{driver.full_name||'كابتن بدون اسم'}</Text><Text style={styles.driverReviewMeta}>الهاتف: {driver.phone||'غير مسجل'}</Text><Text style={styles.driverReviewMeta}>المركبة: {driver.vehicle_type||'غير محدد'} • اللوحة: {driver.vehicle_plate||'غير مسجلة'}</Text><Text style={styles.driverReviewStatus}>الحالة: {driver.verification_status}</Text>{driver.verification_status==='pending'&&<View style={styles.adminActions}><Pressable disabled={reviewBusy} onPress={()=>reviewDriver(driver.user_id,'approved')} style={styles.approveButton}><Text style={styles.adminActionText}>موافقة</Text></Pressable><Pressable disabled={reviewBusy} onPress={()=>reviewDriver(driver.user_id,'rejected')} style={styles.rejectButton}><Text style={styles.adminActionText}>رفض</Text></Pressable></View>}</View>)}</View><Pressable onPress={handleSignOut} style={styles.signOutWide}><Text style={styles.signOut}>تسجيل الخروج</Text></Pressable></ScrollView>:
     <View style={styles.homeRoot}>
       <NativeMap pickup={pickupPoint} dropoff={dropoffPoint} onSelect={handleMapSelect} style={styles.mapFull}/>
