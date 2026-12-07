@@ -26,11 +26,31 @@ jobs:
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
-      - name: Link the existing FORIRA Captain Expo project
-        run: eas init --force --non-interactive
-      - name: Verify the linked Expo project
+      - name: Remove shared customer project link
         run: |
-          echo "=== EAS PROJECT INFO ==="
+          node -e "const fs=require('fs'); const p='app.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); if(j.expo.extra?.eas) delete j.expo.extra.eas.projectId; fs.writeFileSync(p, JSON.stringify(j,null,2)+'\\n');"
+      - name: Create and link a separate captain Expo project
+        run: eas init --force --non-interactive
+      - name: Verify separate customer and captain projects
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const customer = JSON.parse(fs.readFileSync('../app.json', 'utf8')).expo.extra?.eas?.projectId;
+          const captain = JSON.parse(fs.readFileSync('app.json', 'utf8')).expo.extra?.eas?.projectId;
+          if (!customer || !captain) throw new Error('Missing EAS project ID after linking.');
+          if (customer === captain) throw new Error('Customer and captain still share the same EAS project ID.');
+          console.log('Customer EAS project ID:', customer);
+          console.log('Captain EAS project ID:', captain);
+          NODE
           eas project:info
-          echo "=== APP CONFIG ==="
-          cat app.json
+      - name: Save captain project ID to GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Link captain app to its own Expo project"
+            git push origin HEAD:${{ github.ref_name }}
+          else
+            echo "Captain Expo project link is already saved."
+          fi
