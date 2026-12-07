@@ -1,0 +1,36 @@
+name: FORIRA rebuild typecheck
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - rebuild/uber-style-v1
+    paths:
+      - '**/*.ts'
+      - '**/*.tsx'
+      - '**/package.json'
+      - '**/app.json'
+      - '**/app.config.js'
+      - '.github/workflows/forira-typecheck.yml'
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app:
+          - .
+          - driver-app
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package.json
+      - run: npm install --no-audit --no-fund
+      - run: npx tsc --noEmit
