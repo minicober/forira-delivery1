@@ -242,7 +242,7 @@ export default function App() {
     };
     void start();
     return () => { active = false; if (subscription) subscription.remove(); };
-  }, [session, profile?.verification_status, profile?.is_available]);
+  }, [session, profile?.verification_status, profile?.is_available, orders.length]);
 
   async function auth() {
     if (!supabase) return Alert.alert('الإعداد ناقص', 'اتصال قاعدة البيانات غير مضبوط في نسخة الكابتن.');
