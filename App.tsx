@@ -178,7 +178,7 @@ export default function App() {
     const timer = setTimeout(async () => {
       setSuggestionBusy('dropoff');
       try {
-        const { data, error } = await supabase.functions.invoke('address-suggest', { body: { query } });
+        const { data, error } = await client.functions.invoke('address-suggest', { body: { query } });
         if (!error) setDropoffSuggestions(data?.suggestions || []);
       } catch { setDropoffSuggestions([]); }
       finally { setSuggestionBusy(old => old === 'dropoff' ? null : old); }
