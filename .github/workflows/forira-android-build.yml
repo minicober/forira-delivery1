@@ -2,6 +2,12 @@ name: FORIRA Android APK builds
 
 on:
   workflow_dispatch:
+    inputs:
+      source_branch:
+        description: Branch containing the app code to build
+        required: true
+        default: rebuild/uber-style-v1
+        type: string
   push:
     branches:
       - rebuild/uber-style-v1
@@ -18,6 +24,8 @@ jobs:
     steps:
       - name: Check out FORIRA
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_branch || 'rebuild/uber-style-v1' }}
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -28,11 +36,10 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
       - name: Verify customer preview environment
-        working-directory: .
         shell: bash
         run: |
           set -euo pipefail
-          vars="$(eas env:list preview --format short 2>/dev/null)"
+          vars="$(eas env:list --environment preview --format short)"
           missing=()
           for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY GOOGLE_MAPS_API_KEY; do
             if ! printf '%s\\n' "$vars" | grep -Fq "$name"; then missing+=("$name"); fi
@@ -51,6 +58,8 @@ jobs:
     steps:
       - name: Check out FORIRA
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_branch || 'rebuild/uber-style-v1' }}
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -65,7 +74,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          vars="$(eas env:list preview --format short 2>/dev/null)"
+          vars="$(eas env:list --environment preview --format short)"
           missing=()
           for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY GOOGLE_MAPS_API_KEY; do
             if ! printf '%s\\n' "$vars" | grep -Fq "$name"; then missing+=("$name"); fi
