@@ -234,7 +234,8 @@ export default function App() {
           const lat = coords.latitude, lng = coords.longitude;
           setCurrentCoords({ latitude: lat, longitude: lng });
           if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
-          await supabase.from('driver_profiles').update({ current_lat: lat, current_lng: lng, location_updated_at: new Date().toISOString() }).eq('user_id', session.user.id);
+          const { error } = await supabase.from('driver_profiles').update({ current_lat: lat, current_lng: lng, location_updated_at: new Date().toISOString() }).eq('user_id', session.user.id);
+          if (error) console.warn('FORIRA captain GPS update failed:', error.message);
         };
         await save(current.coords);
         subscription = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, timeInterval: 15000, distanceInterval: 40 }, (pos: any) => { void save(pos.coords); });
