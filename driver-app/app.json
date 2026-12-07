@@ -17,7 +17,7 @@
     },
     "extra": {
       "eas": {
-        "projectId": "d7260204-8058-4889-9f85-89ee71a57a15"
+        "projectId": "fe9355c4-96c9-478f-b7f1-08bca3967b07"
       }
     },
     "plugins": [
@@ -41,6 +41,7 @@
           "photosPermission": "اسمح لتطبيق FORIRA باختيار صورة ملف الكابتن."
         }
       ]
-    ]
+    ],
+    "owner": "minicober"
   }
 }
