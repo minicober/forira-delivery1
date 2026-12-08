@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Audio } from 'expo-av';
+import * as Speech from 'expo-speech';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal, Image, Linking } from 'react-native';
@@ -53,6 +54,8 @@ export default function App() {
   const [signup, setSignup] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [phoneOtp, setPhoneOtp] = useState('');
+  const [phoneOtpPending, setPhoneOtpPending] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [nationalId, setNationalId] = useState('');
@@ -280,7 +283,13 @@ export default function App() {
       const { error } = await supabase.rpc('forira_update_order_status', { p_order_id: orderId, p_new_status: nextStatus });
       if (error) throw error;
       await supabase.functions.invoke('forira-notify', { body: { order_id: orderId, event: nextStatus } }).catch(() => {});
-      Alert.alert('تم تحديث الطلب', nextStatus === 'arrived_pickup' ? 'تم تسجيل وصولك إلى نقطة الاستلام.' : nextStatus === 'picked_up' ? 'تم تأكيد استلام الطلب أو ركوب العميل.' : nextStatus === 'arrived_dropoff' ? 'تم تسجيل وصولك إلى نقطة التسليم.' : 'تم إتمام الرحلة بنجاح.');
+      const spokenStatus = nextStatus === 'arrived_pickup' ? 'تم تسجيل وصولك إلى نقطة الاستلام.'
+        : nextStatus === 'picked_up' ? 'تم تأكيد استلام الطلب أو ركوب العميل.'
+        : nextStatus === 'arrived_dropoff' ? 'تم تسجيل وصولك إلى نقطة التسليم.'
+        : 'تم إتمام الرحلة بنجاح.';
+      Speech.stop();
+      Speech.speak(spokenStatus, { language: 'ar-EG', rate: 0.92, pitch: 1 });
+      Alert.alert('تم تحديث الطلب', spokenStatus);
       await loadAssignedOrders();
       const { data } = await supabase.from('driver_profiles').select('full_name, phone, vehicle_type, vehicle_plate, verification_status, is_available, driver_type, avatar_url').eq('user_id', session!.user.id).maybeSingle();
       setProfile(data);
@@ -326,39 +335,67 @@ export default function App() {
     return () => { active = false; if (subscription) subscription.remove(); };
   }, [session, profile?.verification_status, profile?.is_available, orders.length]);
 
+  function normalizedEgyptianPhone(value: string) {
+    const ascii = value.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+      .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+    const digits = ascii.replace(/[^0-9]/g, '');
+    let national = digits;
+    if (digits.startsWith('0020')) national = digits.slice(4);
+    else if (digits.startsWith('20')) national = digits.slice(2);
+    else if (digits.startsWith('0')) national = digits.slice(1);
+    return /^1[0125][0-9]{8}$/.test(national) ? '+20' + national : '';
+  }
+
+  async function verifyCaptainPhoneOtp() {
+    if (!supabase || !phoneOtpPending) return;
+    const cleanPhone = normalizedEgyptianPhone(email);
+    if (!cleanPhone || !/^\\d{6}$/.test(phoneOtp.trim())) return Alert.alert('راجع كود التأكيد', 'اكتب كود SMS المكوّن من 6 أرقام.');
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({ phone: cleanPhone, token: phoneOtp.trim(), type: 'sms' });
+      if (error) throw error;
+      if (data.session) setSession(data.session);
+      setPhoneOtpPending(false); setPhoneOtp('');
+      Alert.alert('تم تأكيد رقمك', 'حساب الكابتن اتفعل بنجاح. أكمل بياناتك.');
+    } catch (e) { Alert.alert('تعذر تأكيد الرقم', e instanceof Error ? e.message : 'تأكد من الكود وحاول مرة أخرى.'); }
+    finally { setBusy(false); }
+  }
+
   async function auth() {
     if (!supabase) return Alert.alert('الإعداد ناقص', 'اتصال قاعدة البيانات غير مضبوط في نسخة الكابتن.');
     const identifier = email.trim();
-    if (!identifier || password.length < 6) return Alert.alert('راجع البيانات', signup ? 'اكتب البريد الإلكتروني وكلمة مرور 6 أحرف على الأقل.' : 'اكتب البريد الإلكتروني أو رقم الموبايل وكلمة المرور.');
+    const isEmail = identifier.includes('@');
+    const cleanEmail = identifier.toLowerCase();
+    const cleanPhone = normalizedEgyptianPhone(identifier);
+    if ((isEmail ? !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(cleanEmail) : !cleanPhone) || password.length < 6) {
+      return Alert.alert('راجع البيانات', 'اكتب بريدًا صحيحًا أو رقم موبايل مصري مثل 01012345678، وكلمة مرور لا تقل عن 6 أحرف.');
+    }
     setBusy(true);
     try {
       if (signup) {
-        if (!identifier.includes('@')) throw new Error('إنشاء الحساب لأول مرة يحتاج بريدًا إلكترونيًا صحيحًا. بعد التسجيل يمكنك الدخول برقم الموبايل.');
-        const { data, error } = await supabase.auth.signUp({ email: identifier, password });
+        const credentials = isEmail ? { email: cleanEmail, password } : { phone: cleanPhone, password };
+        const { data, error } = await supabase.auth.signUp(credentials);
         if (error) {
-          if (error.message.toLowerCase().includes('rate limit')) throw new Error('تم إرسال رسائل كثيرة مؤخرًا. انتظر قليلًا ثم حاول مرة أخرى، أو استخدم حسابك الحالي.');
+          if (error.message.toLowerCase().includes('rate limit')) throw new Error('تم إرسال رسائل كثيرة مؤخرًا. انتظر قليلًا ثم حاول مرة أخرى.');
           throw error;
         }
         if (data.session) setSession(data.session);
-        else Alert.alert('تأكيد البريد', 'افتح رسالة التأكيد المرسلة إلى بريدك الإلكتروني، ثم ارجع وسجّل الدخول. يمكنك بعد ذلك استخدام رقم الموبايل وكلمة المرور.');
-      } else if (identifier.includes('@')) {
-        const { data, error } = await supabase.auth.signInWithPassword({ email: identifier, password });
+        else if (!isEmail) {
+          setPhoneOtpPending(true);
+          Alert.alert('تأكيد رقم الكابتن', 'أدخل كود التأكيد المكوّن من 6 أرقام الذي سيصلك برسالة SMS.');
+        } else {
+          Alert.alert('تأكيد البريد', 'افتح رسالة التأكيد المرسلة إلى بريدك الإلكتروني، ثم ارجع وسجّل الدخول.');
+          setSignup(false);
+        }
+      } else {
+        const credentials = isEmail ? { email: cleanEmail, password } : { phone: cleanPhone, password };
+        const { data, error } = await supabase.auth.signInWithPassword(credentials);
         if (error) {
           if (error.message === 'Email not confirmed') throw new Error('البريد الإلكتروني غير مؤكد. افتح رسالة التأكيد أولًا.');
-          if (error.message.toLowerCase().includes('invalid login credentials')) throw new Error('البريد أو كلمة المرور غير صحيحة. راجع البيانات وحاول مرة أخرى.');
+          if (error.message.toLowerCase().includes('invalid login credentials')) throw new Error('البريد أو رقم الموبايل أو كلمة المرور غير صحيحة.');
           throw error;
         }
         setSession(data.session);
-      } else {
-        const { data, error } = await supabase.functions.invoke('captain-phone-login', { body: { phone: identifier, password } });
-        if (error) throw new Error('تعذر الاتصال بخدمة تسجيل الدخول. تأكد من الإنترنت وحاول مرة أخرى.');
-        if (!data?.access_token || !data?.refresh_token) throw new Error(data?.error || 'رقم الموبايل أو كلمة المرور غير صحيحة.');
-        const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
-          access_token: data.access_token,
-          refresh_token: data.refresh_token
-        });
-        if (sessionError) throw sessionError;
-        setSession(sessionData.session);
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : 'حاول مرة أخرى.';
@@ -495,9 +532,10 @@ export default function App() {
 
     {!session ? <View style={s.card}>
       <Text style={s.eyebrow}>منصة الكباتن</Text><Text style={s.heading}>{signup ? 'انضم لفريق فوريرا' : 'أهلاً بعودتك يا كابتن'}</Text>
-      <Text style={s.label}>{signup ? 'البريد الإلكتروني' : 'البريد الإلكتروني أو رقم الموبايل'}</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType={signup ? 'email-address' : 'default'} placeholder={signup ? 'name@example.com' : 'name@example.com أو 01xxxxxxxxx'} placeholderTextColor="#98A5AC" style={s.input}/>
+      <Text style={s.label}>{signup ? 'البريد الإلكتروني أو رقم الموبايل' : 'البريد الإلكتروني أو رقم الموبايل'}</Text><TextInput value={email} onChangeText={v=>{setEmail(v);setPhoneOtpPending(false);}} autoCapitalize="none" keyboardType="default" placeholder="name@example.com أو 01012345678" placeholderTextColor="#98A5AC" style={s.input}/>
       <Text style={s.label}>كلمة المرور</Text><TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="6 أحرف على الأقل" placeholderTextColor="#98A5AC" style={s.input}/>
-      <Pressable disabled={busy} onPress={auth} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{busy?'جاري التنفيذ…':signup?'إنشاء حساب كابتن':'تسجيل الدخول'}</Text></Pressable>
+      {phoneOtpPending&&<><Text style={s.label}>كود تأكيد SMS</Text><TextInput value={phoneOtp} onChangeText={setPhoneOtp} keyboardType="number-pad" maxLength={6} placeholder="••••••" placeholderTextColor="#98A5AC" style={s.input}/><Pressable disabled={busy||phoneOtp.trim().length!==6} onPress={verifyCaptainPhoneOtp} style={[s.button,(busy||phoneOtp.trim().length!==6)&&s.dim]}><Text style={s.buttonText}>تأكيد رقم الموبايل</Text></Pressable></>}
+      {!phoneOtpPending&&<Pressable disabled={busy} onPress={auth} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{busy?'جاري التنفيذ…':signup?'إنشاء حساب كابتن':'تسجيل الدخول'}</Text></Pressable>}
       {!signup && <Pressable disabled={busy} onPress={forgotPassword} style={s.link}><Text style={s.linkText}>نسيت كلمة المرور؟</Text></Pressable>}
       <Pressable onPress={()=>setSignup(!signup)} style={s.link}><Text style={s.linkText}>{signup?'عندي حساب بالفعل — دخول':'كابتن جديد؟ أنشئ حسابك'}</Text></Pressable>
     </View> : !profile ? <View style={s.card}>
