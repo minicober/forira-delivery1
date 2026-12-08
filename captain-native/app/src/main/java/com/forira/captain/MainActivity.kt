@@ -137,7 +137,7 @@ class CaptainApi {
             "image/webp" -> "webp"
             else -> "jpg"
         }
-        val objectPath = uid + "/avatar." + extension
+        val objectPath = uid + "/avatar-" + System.currentTimeMillis() + "." + extension
         withContext(Dispatchers.IO) {
             val request = Request.Builder()
                 .url(base + "/storage/v1/object/forira-driver-photos/" + objectPath)
@@ -552,7 +552,7 @@ fun ForiraCaptainApp() {
                             }
                             OutlinedButton(
                                 onClick={ photoPicker.launch("image/*") },
-                                enabled=!avatarUploading && profile?.optString("verification_status")=="approved",
+                                enabled=!avatarUploading,
                                 modifier=Modifier.padding(top=8.dp)
                             ) {
                                 Text(if(avatarUploading) "جارٍ رفع الصورة..." else "تغيير الصورة الشخصية")
