@@ -8,6 +8,10 @@ on:
       - ".github/workflows/captain-native-apk.yml"
   workflow_dispatch:
 
+concurrency:
+  group: forira-captain-native-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
