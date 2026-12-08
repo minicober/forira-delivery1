@@ -33,7 +33,7 @@ import org.osmdroid.views.MapView
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-private val Navy = Color(0xFF101C2B)
+// Native Kotlin / Jetpack Compose captain client.\nprivate val Navy = Color(0xFF101C2B)
 private val Panel = Color(0xFF1B2A3B)
 private val Orange = Color(0xFFFF7139)
 private val Muted = Color(0xFF9EADBC)
