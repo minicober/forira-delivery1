@@ -188,6 +188,14 @@ class CaptainApi {
         return combined
     }
 
+    suspend fun ratingSummary(token: String, uid: String): Pair<Double, Int> {
+        val rows = JSONArray(call("rest/v1/driver_ratings?select=rating&driver_id=eq." + uid + "&limit=500", token=token))
+        if (rows.length() == 0) return 0.0 to 0
+        var total = 0
+        for (i in 0 until rows.length()) total += rows.getJSONObject(i).optInt("rating")
+        return (total.toDouble() / rows.length()) to rows.length()
+    }
+
     suspend fun chatMessages(token: String, orderId: String): List<ChatMessage> {
         val path = "rest/v1/order_chat_messages?select=id,sender_id,message,created_at&order_id=eq." + orderId + "&order=created_at.asc&limit=100"
         val rows = JSONArray(call(path, token=token))
@@ -251,6 +259,8 @@ fun ForiraCaptainApp() {
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var orders by remember { mutableStateOf(listOf<CaptainOrder>()) }
     var completedOrders by remember { mutableStateOf(listOf<CaptainOrder>()) }
+    var ratingAverage by remember { mutableStateOf(0.0) }
+    var ratingCount by remember { mutableStateOf(0) }
     var selectedChatOrder by remember { mutableStateOf<CaptainOrder?>(null) }
     var chatMessages by remember { mutableStateOf(listOf<ChatMessage>()) }
     var chatInput by remember { mutableStateOf("") }
@@ -316,6 +326,9 @@ fun ForiraCaptainApp() {
                     knownPendingIds = pendingIds
                     orders = latestOrders
                     completedOrders = api.completedOrders(activeToken, id)
+                    val rating = api.ratingSummary(activeToken, id)
+                    ratingAverage = rating.first
+                    ratingCount = rating.second
                 } else {
                     knownPendingIds = emptySet()
                     orders = emptyList()
@@ -505,6 +518,12 @@ fun ForiraCaptainApp() {
                             }
                             val captainPhone = profile?.optString("phone").orEmpty()
                             Text(if(captainPhone.isBlank()) "—" else captainPhone, color=Muted)
+                            Text(
+                                if (ratingCount > 0) "تقييمك: " + String.format(Locale.US, "%.1f", ratingAverage) + " / 5  (" + ratingCount + ")"
+                                else "لا توجد تقييمات بعد",
+                                color=Orange,
+                                modifier=Modifier.padding(top=8.dp)
+                            )
                             if (captainPhone.isNotBlank()) {
                                 OutlinedButton(
                                     onClick = {
