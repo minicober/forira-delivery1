@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.location.LocationListener
 import android.location.LocationManager
+import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import androidx.activity.ComponentActivity
@@ -16,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import coil.compose.AsyncImage
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -117,6 +119,35 @@ class CaptainApi {
         return if (rows.length() == 0) null else rows.getJSONObject(0)
     }
 
+    suspend fun uploadAvatar(token: String, uid: String, bytes: ByteArray, mimeType: String): String {
+        if (bytes.isEmpty() || bytes.size > 5 * 1024 * 1024) throw IOException("حجم الصورة يجب ألا يتجاوز 5 ميجابايت")
+        val extension = when (mimeType.lowercase(Locale.ROOT)) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            else -> "jpg"
+        }
+        val objectPath = uid + "/avatar." + extension
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url(base + "/storage/v1/object/forira-driver-photos/" + objectPath)
+                .header("apikey", key)
+                .header("Authorization", "Bearer " + token)
+                .header("x-upsert", "true")
+                .put(bytes.toRequestBody(mimeType.toMediaType()))
+                .build()
+            http.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val detail = response.body?.string().orEmpty()
+                    throw IOException(if (detail.isBlank()) "تعذر رفع الصورة (" + response.code + ")" else detail)
+                }
+            }
+        }
+        val publicUrl = base + "/storage/v1/object/public/forira-driver-photos/" + objectPath
+        call("rest/v1/driver_profiles?user_id=eq." + uid, "PATCH", token,
+            JSONObject().put("avatar_url", publicUrl))
+        return publicUrl
+    }
+
     suspend fun updateLocation(token: String, uid: String, latitude: Double, longitude: Double) {
         val body = JSONObject()
             .put("current_lat", latitude)
@@ -180,7 +211,27 @@ fun ForiraCaptainApp() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf("الرئيسية") }
+    var avatarUploading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null && token != null && uid != null) {
+            scope.launch {
+                avatarUploading = true
+                error = ""
+                try {
+                    val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IOException("تعذر قراءة الصورة")
+                    api.uploadAvatar(token!!, uid!!, bytes, mime)
+                    profile = api.profile(token!!, uid!!)
+                } catch (e: Exception) {
+                    error = e.message ?: "تعذر تحديث الصورة"
+                } finally {
+                    avatarUploading = false
+                }
+            }
+        }
+    }
 
     fun refresh() {
         val t = token ?: return
@@ -334,6 +385,19 @@ fun ForiraCaptainApp() {
                         }
                         else -> Column(Modifier.weight(1f).padding(20.dp)) {
                             Text("حساب الكابتن", color=White, fontSize=22.sp, fontWeight=FontWeight.Bold)
+                            val avatarUrl = profile?.optString("avatar_url").orEmpty()
+                            if (avatarUrl.isNotBlank()) {
+                                AsyncImage(model=avatarUrl, contentDescription="صورة الكابتن", modifier=Modifier.size(104.dp).padding(top=12.dp))
+                            } else {
+                                Text("لا توجد صورة شخصية", color=Muted, modifier=Modifier.padding(top=12.dp))
+                            }
+                            OutlinedButton(
+                                onClick={ photoPicker.launch("image/*") },
+                                enabled=!avatarUploading && profile?.optString("verification_status")=="approved",
+                                modifier=Modifier.padding(top=8.dp)
+                            ) {
+                                Text(if(avatarUploading) "جارٍ رفع الصورة..." else "تغيير الصورة الشخصية")
+                            }
                             Text(profile?.optString("phone","—") ?: "—", color=Muted)
                             Text(
                                 when (profile?.optString("verification_status")) {
