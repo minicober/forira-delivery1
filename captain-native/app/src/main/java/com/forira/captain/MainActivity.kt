@@ -1,8 +1,15 @@
 package com.forira.captain
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.LocationListener
+import android.location.LocationManager
 import android.os.Bundle
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -104,6 +111,14 @@ class CaptainApi {
     suspend fun profile(token: String, uid: String): JSONObject? {
         val rows = JSONArray(call("rest/v1/driver_profiles?select=full_name,phone,vehicle_type,vehicle_plate,verification_status,is_available,driver_type,avatar_url&user_id=eq.$uid&limit=1", token=token))
         return if (rows.length() == 0) null else rows.getJSONObject(0)
+    }
+
+    suspend fun updateLocation(token: String, uid: String, latitude: Double, longitude: Double) {
+        val body = JSONObject()
+            .put("current_lat", latitude)
+            .put("current_lng", longitude)
+            .put("location_updated_at", java.time.Instant.now().toString())
+        call("rest/v1/driver_profiles?user_id=eq.$uid", "PATCH", token, body)
     }
 
     suspend fun orders(token: String, uid: String): List<CaptainOrder> {
@@ -256,6 +271,9 @@ fun ForiraCaptainApp() {
                                     InfoTile("الطلبات", orders.size.toString(), Modifier.weight(1f))
                                     InfoTile("الحالة", if(profile?.optBoolean("is_available",false)==true) "متاح" else "متوقف", Modifier.weight(1f))
                                 }
+                                if (profile?.optString("verification_status") == "approved") {
+                                    CaptainLocationPublisher(api, token!!, uid!!)
+                                }
                                 Row(Modifier.fillMaxWidth().padding(horizontal=14.dp), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                     Button(
                                         onClick={scope.launch { busy=true; try { api.rpc(token!!,"forira_set_driver_availability",available=!(profile?.optBoolean("is_available",false)?:false)); refresh() } catch(e:Exception){error=e.message?: "تعذر تغيير الحالة"} finally{busy=false} }},
@@ -303,6 +321,76 @@ fun ForiraCaptainApp() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CaptainLocationPublisher(api: CaptainApi, token: String, uid: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sharing by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("مشاركة الموقع متوقفة") }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        sharing = granted
+        message = if (granted) "مشاركة الموقع تعمل أثناء فتح التطبيق" else "اسمح بالوصول للموقع لتفعيل التتبع"
+    }
+
+    DisposableEffect(sharing, token, uid) {
+        if (!sharing) return@DisposableEffect onDispose { }
+        val fine = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine && !coarse) {
+            sharing = false
+            message = "إذن الموقع غير متاح"
+            return@DisposableEffect onDispose { }
+        }
+        val manager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as LocationManager
+        val listener = LocationListener { location ->
+            scope.launch {
+                try {
+                    api.updateLocation(token, uid, location.latitude, location.longitude)
+                    message = "آخر تحديث للموقع تم بنجاح"
+                } catch (_: Exception) {
+                    message = "تعذر إرسال الموقع — تحقق من الاتصال"
+                }
+            }
+        }
+        try {
+            val provider = if (fine && manager.isProviderEnabled(LocationManager.GPS_PROVIDER))
+                LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER
+            manager.requestLocationUpdates(provider, 8000L, 10f, listener, Looper.getMainLooper())
+        } catch (_: SecurityException) {
+            sharing = false
+            message = "تعذر الوصول إلى الموقع"
+        }
+        onDispose { manager.removeUpdates(listener) }
+    }
+
+    Column(Modifier.fillMaxWidth().padding(horizontal=14.dp, vertical=4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text("مشاركة موقع الكابتن", color=White, fontWeight=FontWeight.Bold)
+                Text(message, color=Muted, fontSize=11.sp)
+            }
+            OutlinedButton(onClick = {
+                if (sharing) {
+                    sharing = false
+                    message = "مشاركة الموقع متوقفة"
+                } else {
+                    permissionLauncher.launch(arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                    ))
+                }
+            }) {
+                Text(if (sharing) "إيقاف" else "تشغيل الموقع", color=if(sharing) Orange else White)
+            }
+        }
+        Text("يتم إرسال الموقع أثناء استخدام التطبيق فقط.", color=Muted, fontSize=10.sp)
     }
 }
 
