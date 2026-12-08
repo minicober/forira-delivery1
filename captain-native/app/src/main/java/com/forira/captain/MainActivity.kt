@@ -185,6 +185,21 @@ class CaptainApi {
         return combined
     }
 
+    suspend fun completedOrders(token: String, uid: String): List<CaptainOrder> {
+        val fields = "select=id,pickup_address,dropoff_address,distance_km,delivery_fee,status,driver_id,created_at,package_description,payment_method"
+        val path = "rest/v1/delivery_orders?$fields&driver_id=eq.$uid&status=eq.delivered&order=created_at.desc&limit=50"
+        val rows = JSONArray(call(path, token=token))
+        return (0 until rows.length()).mapNotNull { i ->
+            val o = rows.getJSONObject(i)
+            val id = o.optString("id")
+            if (id.isBlank()) null else CaptainOrder(
+                id, o.optString("pickup_address","غير محدد"), o.optString("dropoff_address","غير محدد"),
+                o.optString("delivery_fee","0"), o.optString("distance_km","—"), "delivered",
+                o.optString("package_description",""), o.optString("payment_method","cash")
+            )
+        }
+    }
+
     suspend fun rpc(token: String, name: String, orderId: String? = null, available: Boolean? = null, nextStatus: String? = null) {
         val body = JSONObject()
         if (orderId != null) body.put("p_order_id", orderId)
@@ -214,6 +229,7 @@ fun ForiraCaptainApp() {
     var password by remember { mutableStateOf("") }
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var orders by remember { mutableStateOf(listOf<CaptainOrder>()) }
+    var completedOrders by remember { mutableStateOf(listOf<CaptainOrder>()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf("الرئيسية") }
@@ -274,9 +290,11 @@ fun ForiraCaptainApp() {
                     }
                     knownPendingIds = pendingIds
                     orders = latestOrders
+                    completedOrders = api.completedOrders(activeToken, id)
                 } else {
                     knownPendingIds = emptySet()
                     orders = emptyList()
+                    completedOrders = emptyList()
                 }
             } catch (e: Exception) {
                 error = e.message ?: "تعذر تحميل البيانات"
@@ -405,9 +423,26 @@ fun ForiraCaptainApp() {
                                 })
                             }
                         }
-                        "الأرباح" -> Column(Modifier.weight(1f).padding(20.dp)) {
-                            Text("الأرباح", color=White, fontSize=22.sp, fontWeight=FontWeight.Bold)
-                            Text("تفاصيل الأرباح ستظهر بعد ربط سجل المدفوعات المعتمد.", color=Muted, modifier=Modifier.padding(top=12.dp))
+                        "الأرباح" -> LazyColumn(Modifier.weight(1f).padding(horizontal=16.dp)) {
+                            val grossTotal = completedOrders.sumOf { it.fee.toDoubleOrNull() ?: 0.0 }
+                            item {
+                                Text("ملخص الرحلات المكتملة", color=White, fontSize=21.sp, fontWeight=FontWeight.Bold, modifier=Modifier.padding(top=16.dp))
+                                Text(String.format(Locale.US, "%.2f ج.م", grossTotal), color=Orange, fontSize=27.sp, fontWeight=FontWeight.Black, modifier=Modifier.padding(top=10.dp))
+                                Text("إجمالي قيمة التوصيلات المكتملة قبل أي عمولة أو خصومات؛ ليس صافي مستحقات الكابتن.", color=Muted, fontSize=12.sp, modifier=Modifier.padding(vertical=10.dp))
+                                Text("آخر الرحلات المكتملة", color=White, fontWeight=FontWeight.Bold, modifier=Modifier.padding(vertical=8.dp))
+                            }
+                            if (completedOrders.isEmpty()) {
+                                item { Text("لا توجد رحلات مكتملة حتى الآن", color=Muted, modifier=Modifier.padding(vertical=12.dp)) }
+                            } else {
+                                items(completedOrders) { item ->
+                                    Column(Modifier.fillMaxWidth().padding(bottom=10.dp).background(Panel, RoundedCornerShape(14.dp)).padding(14.dp)) {
+                                        Text(item.fee + " ج.م", color=Orange, fontWeight=FontWeight.Bold)
+                                        Text("من: " + item.pickup, color=White, modifier=Modifier.padding(top=4.dp))
+                                        Text("إلى: " + item.dropoff, color=White, modifier=Modifier.padding(top=4.dp))
+                                        Text("المسافة: " + item.distance + " كم", color=Muted, fontSize=12.sp, modifier=Modifier.padding(top=4.dp))
+                                    }
+                                }
+                            }
                         }
                         else -> Column(Modifier.weight(1f).padding(20.dp)) {
                             Text("حساب الكابتن", color=White, fontSize=22.sp, fontWeight=FontWeight.Bold)
@@ -444,7 +479,7 @@ fun ForiraCaptainApp() {
                                 color=if(profile?.optString("verification_status")=="approved") Green else Orange
                             )
                             OutlinedButton(onClick={
-                                prefs.edit().clear().apply(); token=null; refreshToken=null; uid=null; profile=null; orders=emptyList()
+                                prefs.edit().clear().apply(); token=null; refreshToken=null; uid=null; profile=null; orders=emptyList(); completedOrders=emptyList()
                             }, modifier=Modifier.padding(top=24.dp)) { Text("تسجيل الخروج") }
                         }
                     }
