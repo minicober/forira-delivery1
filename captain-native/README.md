@@ -10,3 +10,5 @@ This is the new standalone Android captain application written in Kotlin + Jetpa
 The original `driver-app/` Expo project and customer app are left untouched while the native replacement is validated. Do not remove them until the Kotlin build and backend flows are tested on-device.
 
 Initial native milestone includes email/phone sign-in, driver profile loading, map-first dashboard, order list, accept/status RPC calls, availability toggle, and account sign-out. Earnings history, profile photo editing, continuous GPS publishing, push notifications, chat/calling, and full route overlays remain follow-up milestones and must be tested against the existing database policies before release.
+
+Build validation is run by the dedicated GitHub Actions workflow on this branch.
