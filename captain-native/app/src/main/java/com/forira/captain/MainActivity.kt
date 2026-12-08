@@ -151,8 +151,8 @@ class CaptainApi {
             }
         }
         val publicUrl = base + "/storage/v1/object/public/forira-driver-photos/" + objectPath
-        call("rest/v1/driver_profiles?user_id=eq." + uid, "PATCH", token,
-            JSONObject().put("avatar_url", publicUrl))
+        call("rest/v1/rpc/forira_update_driver_avatar", "POST", token,
+            JSONObject().put("p_avatar_url", publicUrl))
         return publicUrl
     }
 
@@ -162,6 +162,15 @@ class CaptainApi {
             .put("current_lng", longitude)
              .put("location_updated_at", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date()))
         call("rest/v1/driver_profiles?user_id=eq.$uid", "PATCH", token, body)
+    }
+
+    suspend fun orderContact(token: String, orderId: String): JSONObject =
+        JSONObject(call("rest/v1/rpc/forira_get_order_contact", "POST", token,
+            JSONObject().put("p_order_id", orderId)))
+
+    suspend fun dismissOrder(token: String, uid: String, orderId: String) {
+        call("rest/v1/driver_order_dismissals", "POST", token,
+            JSONObject().put("driver_id", uid).put("order_id", orderId))
     }
 
     suspend fun orders(token: String, uid: String): List<CaptainOrder> {
@@ -185,7 +194,9 @@ class CaptainApi {
         }
         append(active)
         append(pending)
-        return combined
+        val hiddenRows = JSONArray(call("rest/v1/driver_order_dismissals?select=order_id&driver_id=eq." + uid, token=token))
+        val hiddenIds = (0 until hiddenRows.length()).map { hiddenRows.getJSONObject(it).optString("order_id") }.toSet()
+        return combined.filter { it.status != "pending" || it.id !in hiddenIds }
     }
 
     suspend fun ratingSummary(token: String, uid: String): Pair<Double, Int> {
@@ -477,7 +488,26 @@ fun ForiraCaptainApp() {
                                     scope.launch { busy=true; try { api.rpc(token!!,"forira_claim_order",order.id); refresh() } catch(e:Exception){error=e.message?: "تعذر قبول الطلب"} finally{busy=false} }
                                 }, onAdvance={status ->
                                     scope.launch { busy=true; try { api.rpc(token!!,"forira_update_order_status",order.id,nextStatus=status); refresh() } catch(e:Exception){error=e.message?: "تعذر تحديث الرحلة"} finally{busy=false} }
-                                }, onChat={ selectedChatOrder = order })
+                                }, onChat={ selectedChatOrder = order }, onCall={
+                                    scope.launch {
+                                        try {
+                                            val contact = api.orderContact(token!!, order.id)
+                                            val phone = contact.optString("phone")
+                                            if (phone.isBlank()) error = "رقم العميل غير متاح"
+                                            else context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone)))
+                                        } catch (e: Exception) { error = e.message ?: "تعذر جلب رقم العميل" }
+                                    }
+                                }, onDismiss={
+                                    scope.launch {
+                                        try { api.dismissOrder(token!!, uid!!, order.id); refresh() }
+                                        catch (e: Exception) { error = e.message ?: "تعذر إخفاء الطلب" }
+                                    }
+                                }, onCancel={
+                                    scope.launch {
+                                        try { api.rpc(token!!, "forira_cancel_driver_order", order.id); refresh() }
+                                        catch (e: Exception) { error = e.message ?: "تعذر إلغاء الرحلة" }
+                                    }
+                                })
                             }
                         }
                         "الأرباح" -> LazyColumn(Modifier.weight(1f).padding(horizontal=16.dp)) {
@@ -687,7 +717,8 @@ private fun AlexandriaMap() {
 }
 
 @Composable
-private fun OrderCard(order: CaptainOrder, busy: Boolean, onAccept: () -> Unit, onAdvance: (String) -> Unit, onChat: () -> Unit) {
+private fun OrderCard(order: CaptainOrder, busy: Boolean, onAccept: () -> Unit, onAdvance: (String) -> Unit, onChat: () -> Unit, onCall: () -> Unit, onDismiss: () -> Unit, onCancel: () -> Unit) {
+    var confirmCancel by remember(order.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(bottom=12.dp).background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
             Text(if(order.status=="pending") "طلب جديد" else "رحلة جارية", color=Orange, fontWeight=FontWeight.Bold)
@@ -701,8 +732,12 @@ private fun OrderCard(order: CaptainOrder, busy: Boolean, onAccept: () -> Unit, 
         }
         Text("المسافة: ${order.distance} كم  •  الدفع: ${if(order.paymentMethod=="cash") "نقدي" else order.paymentMethod}", color=Muted, fontSize=12.sp, modifier=Modifier.padding(top=6.dp))
         Spacer(Modifier.height(12.dp))
-        if(order.status=="pending") Button(onClick=onAccept, enabled=!busy, colors=ButtonDefaults.buttonColors(containerColor=Orange)) { Text("قبول الطلب", color=Navy) }
-        else {
+        if(order.status=="pending") {
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Button(onClick=onAccept, enabled=!busy, modifier=Modifier.weight(1f), colors=ButtonDefaults.buttonColors(containerColor=Orange)) { Text("قبول الطلب", color=Navy) }
+                OutlinedButton(onClick=onDismiss, enabled=!busy, modifier=Modifier.weight(1f)) { Text("إخفاء") }
+            }
+        } else {
             val next = when(order.status) {
                 "accepted" -> "arrived_pickup"
                 "arrived_pickup" -> "picked_up"
@@ -717,7 +752,22 @@ private fun OrderCard(order: CaptainOrder, busy: Boolean, onAccept: () -> Unit, 
             }
             Button(onClick={onAdvance(next)}, enabled=!busy, colors=ButtonDefaults.buttonColors(containerColor=Green)) { Text(label, color=Navy) }
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick=onChat, enabled=!busy, modifier=Modifier.fillMaxWidth()) { Text("محادثة العميل") }
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick=onChat, enabled=!busy, modifier=Modifier.weight(1f)) { Text("محادثة العميل") }
+                OutlinedButton(onClick=onCall, enabled=!busy, modifier=Modifier.weight(1f)) { Text("اتصال بالعميل") }
+            }
+            if (order.status=="accepted" || order.status=="arrived_pickup") {
+                TextButton(onClick={ confirmCancel=true }, enabled=!busy) { Text("إلغاء الرحلة", color=Orange) }
+            }
+            if (confirmCancel) {
+                AlertDialog(
+                    onDismissRequest={ confirmCancel=false },
+                    title={ Text("تأكيد إلغاء الرحلة") },
+                    text={ Text("يمكن الإلغاء قبل استلام الشحنة فقط. هل تريد المتابعة؟") },
+                    confirmButton={ TextButton(onClick={ confirmCancel=false; onCancel() }) { Text("تأكيد الإلغاء", color=Orange) } },
+                    dismissButton={ TextButton(onClick={ confirmCancel=false }) { Text("رجوع") } }
+                )
+            }
         }
     }
 }
