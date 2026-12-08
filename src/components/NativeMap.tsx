@@ -1,6 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleProp, ViewStyle } from 'react-native';
-import MapView, { Marker, Region } from 'react-native-maps';
+import { WebView } from 'react-native-webview';
 
 export type MapPoint = { lat: number; lng: number };
 type Props = {
@@ -12,69 +12,96 @@ type Props = {
   style?: StyleProp<ViewStyle>;
 };
 
-const ALEXANDRIA: Region = {
-  latitude: 31.2001,
-  longitude: 29.9187,
-  latitudeDelta: 0.08,
-  longitudeDelta: 0.08,
+const ALEXANDRIA = { latitude: 31.2001, longitude: 29.9187 };
+
+const MAP_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+html,body,#map{height:100%;width:100%;margin:0;padding:0;background:#eef3f5}
+.leaflet-control-attribution{font-size:9px}
+.pickup,.dropoff,.captain{width:18px;height:18px;border:3px solid white;border-radius:50%;box-shadow:0 1px 6px #333}
+.pickup{background:#16A36A}.dropoff{background:#F0783C}.captain{background:#2459D3}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map=L.map('map',{zoomControl:true}).setView([31.2001,29.9187],12);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+  maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+let pickupMarker=null,dropoffMarker=null,currentMarker=null;
+const icon=(kind)=>L.divIcon({className:'',html:'<div class="'+kind+'"></div>',iconSize:[24,24],iconAnchor:[12,12]});
+map.on('click',e=>{
+  if(window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify({type:'select',lat:e.latlng.lat,lng:e.latlng.lng}));
+});
+window.updateMap=(data)=>{
+  const points=[];
+  const setMarker=(old,point,title,kind)=>{
+    if(old) map.removeLayer(old);
+    if(!point) return null;
+    const lat=point.lat!==undefined?point.lat:point.latitude;
+    const lng=point.lng!==undefined?point.lng:point.longitude;
+    if(!Number.isFinite(lat)||!Number.isFinite(lng)) return null;
+    points.push([lat,lng]);
+    return L.marker([lat,lng],{icon:icon(kind)}).addTo(map).bindPopup(title);
+  };
+  pickupMarker=setMarker(pickupMarker,data.pickup,'نقطة الاستلام','pickup');
+  dropoffMarker=setMarker(dropoffMarker,data.dropoff,'نقطة التسليم','dropoff');
+  currentMarker=setMarker(currentMarker,data.current,'موقع الكابتن','captain');
+  if(points.length>1) map.fitBounds(points,{padding:[36,36],maxZoom:15});
+  else if(points.length===1) map.setView(points[0],15);
+  setTimeout(()=>map.invalidateSize(),100);
 };
+</script>
+</body>
+</html>`;
 
 export default function NativeMap({ pickup, dropoff, current, onSelect, style }: Props) {
-  const map = useRef<MapView>(null);
-  const centeredOnCurrent = useRef(false);
+  const webView = useRef<WebView>(null);
+  const [ready, setReady] = useState(false);
+  const latest = useRef({ pickup, dropoff, current });
 
   useEffect(() => {
-    const points = [
-      ...(pickup ? [{ latitude: pickup.lat, longitude: pickup.lng }] : []),
-      ...(dropoff ? [{ latitude: dropoff.lat, longitude: dropoff.lng }] : []),
-    ];
-
-    if (points.length > 1) {
-      const timer = setTimeout(() => map.current?.fitToCoordinates(points, {
-        edgePadding: { top: 72, right: 48, bottom: 280, left: 48 },
-        animated: true,
-      }), 350);
-      return () => clearTimeout(timer);
+    latest.current = { pickup, dropoff, current };
+    if (ready) {
+      const payload = JSON.stringify(latest.current);
+      webView.current?.injectJavaScript(`window.updateMap && window.updateMap(${payload}); true;`);
     }
+  }, [pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng, current?.latitude, current?.longitude, ready]);
 
-    if (points.length === 1) {
-      map.current?.animateToRegion({ ...points[0], latitudeDelta: 0.012, longitudeDelta: 0.012 }, 350);
-      return;
+  const handleMessage = useCallback((event: any) => {
+    if (!onSelect) return;
+    try {
+      const message = JSON.parse(event.nativeEvent.data);
+      if (message.type === 'select' && Number.isFinite(message.lat) && Number.isFinite(message.lng)) {
+        onSelect({ lat: message.lat, lng: message.lng });
+      }
+    } catch {
+      // Ignore malformed messages from the map page.
     }
-
-  }, [pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng]);
-
-  useEffect(() => {
-    // Center on the live GPS position once; do not recenter on every GPS update.
-    if (!pickup && !dropoff && current && !centeredOnCurrent.current) {
-      centeredOnCurrent.current = true;
-      map.current?.animateToRegion({
-        latitude: current.latitude,
-        longitude: current.longitude,
-        latitudeDelta: 0.012,
-        longitudeDelta: 0.012,
-      }, 350);
-    }
-  }, [pickup, dropoff, current?.latitude, current?.longitude]);
+  }, [onSelect]);
 
   return (
-    <MapView
-      ref={map}
+    <WebView
+      ref={webView}
+      source={{ html: MAP_HTML }}
       style={style}
-      initialRegion={ALEXANDRIA}
-      onPress={onSelect ? event => onSelect({
-        lat: event.nativeEvent.coordinate.latitude,
-        lng: event.nativeEvent.coordinate.longitude,
-      }) : undefined}
-      showsUserLocation
-      showsMyLocationButton
-      toolbarEnabled
-      loadingEnabled
-      moveOnMarkerPress={false}
-    >
-      {pickup && <Marker coordinate={{ latitude: pickup.lat, longitude: pickup.lng }} title="نقطة الاستلام" pinColor="#16A36A" />}
-      {dropoff && <Marker coordinate={{ latitude: dropoff.lat, longitude: dropoff.lng }} title="نقطة التسليم" pinColor="#F0783C" />}
-      {current && <Marker coordinate={current} title="موقع الكابتن" pinColor="#2459D3" />}
-    </MapView>
+      originWhitelist={['*']}
+      javaScriptEnabled
+      domStorageEnabled
+      onMessage={handleMessage}
+      onLoadEnd={() => {
+        setReady(true);
+        const payload = JSON.stringify(latest.current);
+        webView.current?.injectJavaScript(`window.updateMap && window.updateMap(${payload}); true;`);
+      }}
+      setSupportMultipleWindows={false}
+      allowFileAccess
+    />
   );
 }
