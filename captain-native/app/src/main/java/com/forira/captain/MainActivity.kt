@@ -38,6 +38,10 @@ import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 // Native Kotlin / Jetpack Compose captain client.
@@ -117,7 +121,7 @@ class CaptainApi {
         val body = JSONObject()
             .put("current_lat", latitude)
             .put("current_lng", longitude)
-            .put("location_updated_at", java.time.Instant.now().toString())
+             .put("location_updated_at", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date()))
         call("rest/v1/driver_profiles?user_id=eq.$uid", "PATCH", token, body)
     }
 
@@ -363,7 +367,7 @@ private fun CaptainLocationPublisher(api: CaptainApi, token: String, uid: String
             val provider = if (fine && manager.isProviderEnabled(LocationManager.GPS_PROVIDER))
                 LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER
             manager.requestLocationUpdates(provider, 8000L, 10f, listener, Looper.getMainLooper())
-        } catch (_: SecurityException) {
+        } catch (_: Exception) {
             sharing = false
             message = "تعذر الوصول إلى الموقع"
         }
