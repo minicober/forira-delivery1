@@ -83,6 +83,11 @@ class CaptainApi {
         return result
     }
 
+    suspend fun currentUser(token: String): String {
+        val user = JSONObject(call("auth/v1/user", token=token))
+        return user.optString("id").takeIf { it.isNotBlank() } ?: throw IOException("تعذر تحديد حساب الكابتن")
+    }
+
     suspend fun profile(token: String, uid: String): JSONObject? {
         val rows = JSONArray(call("rest/v1/driver_profiles?select=full_name,phone,vehicle_type,vehicle_plate,verification_status,is_available,driver_type,avatar_url&user_id=eq.$uid&limit=1", token=token))
         return if (rows.length() == 0) null else rows.getJSONObject(0)
@@ -99,10 +104,11 @@ class CaptainApi {
         }.filter { it.id.isNotBlank() }
     }
 
-    suspend fun rpc(token: String, name: String, orderId: String? = null, available: Boolean? = null) {
+    suspend fun rpc(token: String, name: String, orderId: String? = null, available: Boolean? = null, nextStatus: String? = null) {
         val body = JSONObject()
         if (orderId != null) body.put("p_order_id", orderId)
         if (available != null) body.put("p_available", available)
+        if (nextStatus != null) body.put("p_new_status", nextStatus)
         call("rest/v1/rpc/$name", "POST", token, body)
     }
 }
@@ -172,7 +178,7 @@ fun ForiraCaptainApp() {
                                 token = result.getString("access_token")
                                 uid = result.optJSONObject("user")?.optString("id")
                                     ?: result.optString("user_id").takeIf { it.isNotBlank() }
-                                if (uid.isNullOrBlank()) throw IOException("لم يصل معرف الحساب من خدمة الدخول")
+                                    ?: api.currentUser(token!!)
                                 prefs.edit().putString("access_token", token).putString("user_id", uid).apply()
                             } catch (e: Exception) { error = e.message ?: "تعذر تسجيل الدخول" }
                             finally { busy = false }
@@ -227,7 +233,7 @@ fun ForiraCaptainApp() {
                                 OrderCard(order, busy, onAccept={
                                     scope.launch { busy=true; try { api.rpc(token!!,"forira_claim_order",order.id); refresh() } catch(e:Exception){error=e.message?: "تعذر قبول الطلب"} finally{busy=false} }
                                 }, onAdvance={status ->
-                                    scope.launch { busy=true; try { api.rpc(token!!,"forira_update_order_status",order.id); refresh() } catch(e:Exception){error=e.message?: "تعذر تحديث الرحلة"} finally{busy=false} }
+                                    scope.launch { busy=true; try { api.rpc(token!!,"forira_update_order_status",order.id,nextStatus=status); refresh() } catch(e:Exception){error=e.message?: "تعذر تحديث الرحلة"} finally{busy=false} }
                                 })
                             }
                         }
