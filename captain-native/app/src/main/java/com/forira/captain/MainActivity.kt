@@ -58,7 +58,8 @@ private val Green = Color(0xFF20B486)
 
 data class CaptainOrder(
     val id: String, val pickup: String, val dropoff: String,
-    val fee: String, val distance: String, val status: String
+    val fee: String, val distance: String, val status: String,
+    val packageDescription: String, val paymentMethod: String
 )
 
 class CaptainApi {
@@ -159,7 +160,7 @@ class CaptainApi {
     }
 
     suspend fun orders(token: String, uid: String): List<CaptainOrder> {
-        val fields = "select=id,pickup_address,dropoff_address,distance_km,delivery_fee,status,driver_id,created_at"
+        val fields = "select=id,pickup_address,dropoff_address,distance_km,delivery_fee,status,driver_id,created_at,package_description,payment_method"
         val pendingPath = "rest/v1/delivery_orders?$fields&driver_id=is.null&status=eq.pending&order=created_at.desc&limit=60"
         val activePath = "rest/v1/delivery_orders?$fields&driver_id=eq.$uid&status=in.(accepted,arrived_pickup,picked_up,arrived_dropoff)&order=created_at.desc&limit=60"
         val pending = JSONArray(call(pendingPath, token=token))
@@ -172,7 +173,8 @@ class CaptainApi {
                 if (id.isNotBlank()) combined.add(
                     CaptainOrder(id, o.optString("pickup_address","غير محدد"),
                         o.optString("dropoff_address","غير محدد"), o.optString("delivery_fee","—"),
-                        o.optString("distance_km","—"), o.optString("status","pending"))
+                        o.optString("distance_km","—"), o.optString("status","pending"),
+                        o.optString("package_description",""), o.optString("payment_method","cash"))
                 )
             }
         }
@@ -539,7 +541,10 @@ private fun OrderCard(order: CaptainOrder, busy: Boolean, onAccept: () -> Unit, 
         Spacer(Modifier.height(12.dp))
         Text("من: ${order.pickup}", color=White)
         Text("إلى: ${order.dropoff}", color=White, modifier=Modifier.padding(top=6.dp))
-        Text("المسافة: ${order.distance} كم", color=Muted, fontSize=12.sp, modifier=Modifier.padding(top=8.dp))
+        if (order.packageDescription.isNotBlank()) {
+            Text("تفاصيل الطلب: ${order.packageDescription}", color=Muted, fontSize=12.sp, modifier=Modifier.padding(top=8.dp))
+        }
+        Text("المسافة: ${order.distance} كم  •  الدفع: ${if(order.paymentMethod=="cash") "نقدي" else order.paymentMethod}", color=Muted, fontSize=12.sp, modifier=Modifier.padding(top=6.dp))
         Spacer(Modifier.height(12.dp))
         if(order.status=="pending") Button(onClick=onAccept, enabled=!busy, colors=ButtonDefaults.buttonColors(containerColor=Orange)) { Text("قبول الطلب", color=Navy) }
         else {
