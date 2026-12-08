@@ -1,32 +1,35 @@
-name: FORIRA Free Android APK Builder
+name: FORIRA Customer APK - Free Build
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - main
       - rebuild/uber-style-v1
     paths:
       - '.github/workflows/forira-free-android.yml'
       - 'App.tsx'
-      - 'driver-app/**'
-      - 'supabase/migrations/**'
+      - 'app.json'
+      - 'app.config.js'
+      - 'src/**'
+      - 'assets/**'
+      - 'package.json'
+      - 'scripts/**'
 
 permissions:
   contents: write
 
 jobs:
-  build-apks:
-    name: Build FORIRA APKs on GitHub
+  build-customer:
+    name: Build FORIRA customer APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Checkout app source
+      - name: Checkout customer app
         uses: actions/checkout@v4
         with:
           ref: rebuild/uber-style-v1
 
-      - name: Set up Node
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -44,79 +47,57 @@ jobs:
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
 
-      - name: Install EAS CLI and authenticate
-        uses: expo/expo-github-action@v8
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
-
-      - name: Install captain app dependencies for Expo config
-        working-directory: driver-app
+      - name: Install customer dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Pull preview environment from linked captain project
-        working-directory: driver-app
-        run: eas env:pull --environment preview --path ../.env.local --non-interactive
+      - name: Generate customer icon
+        run: npm run generate:icon
 
-      - name: Verify required public app configuration
-        shell: bash
+      - name: Generate Android project
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://skwlowiveaklsvhuvfjx.supabase.co
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_J3mwao-2VwayHLjyXe0ong-HxuGQYGd
+        run: CI=1 npx expo prebuild --platform android --clean
+
+      - name: Build release APK (retry temporary Maven rate limits)
+        working-directory: android
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://skwlowiveaklsvhuvfjx.supabase.co
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_J3mwao-2VwayHLjyXe0ong-HxuGQYGd
         run: |
           set -euo pipefail
-          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY GOOGLE_MAPS_API_KEY; do
-            if ! grep -Eq "^(${name}=|export ${name}=)" .env.local; then
-              echo "Required variable is unavailable to local builds: ${name}"
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            if ./gradlew assembleRelease --no-daemon; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Android build failed after 3 attempts."
               exit 1
             fi
+            echo "Build attempt $attempt failed; waiting 45 seconds before retry."
+            sleep 45
           done
-          cp .env.local .env
-          cp .env.local driver-app/.env
-
-      - name: Build customer APK
-        run: |
-          set -euo pipefail
-          npm install --no-audit --no-fund
-          npx expo prebuild --platform android --clean --non-interactive
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
-          mkdir -p ../dist
           APK=app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
-          unzip -l "$APK" | grep -q 'assets/index.android.bundle' || { echo 'Customer APK is missing embedded JS bundle'; exit 1; }
+          unzip -l "$APK" | grep -q 'assets/index.android.bundle'
+          mkdir -p ../dist
           cp "$APK" ../dist/FORIRA-Customer.apk
 
-      - name: Build captain APK
-        working-directory: driver-app
-        run: |
-          set -euo pipefail
-          npm install --no-audit --no-fund
-          npx expo prebuild --platform android --clean --non-interactive
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
-          mkdir -p ../../dist
-          APK=app/build/outputs/apk/release/app-release.apk
-          test -s "$APK"
-          unzip -l "$APK" | grep -q 'assets/index.android.bundle' || { echo 'Captain APK is missing embedded JS bundle'; exit 1; }
-          cp "$APK" ../../dist/FORIRA-Captain.apk
-
-      - name: Upload both APKs
+      - name: Upload customer APK
         uses: actions/upload-artifact@v4
         with:
-          name: FORIRA-Android-APKs-Fixed
-          path: dist/*.apk
+          name: FORIRA-Customer-APK
+          path: dist/FORIRA-Customer.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
-      - name: Publish fixed APK download links
+      - name: Publish customer APK release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: forira-android-fixed-${{ github.run_number }}
-          name: FORIRA Android Apps - Fixed Build ${{ github.run_number }}
-          draft: false
-          prerelease: false
-          files: |
-            dist/FORIRA-Customer.apk
-            dist/FORIRA-Captain.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: forira-customer-${{ github.run_number }}-${{ github.run_attempt }}
+          name: FORIRA Customer App - Build ${{ github.run_number }}
+          files: dist/FORIRA-Customer.apk
+          fail_on_unmatched_files: true
+          generate_release_notes: false
+          make_latest: false
