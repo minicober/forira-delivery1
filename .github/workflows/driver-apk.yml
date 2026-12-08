@@ -2,7 +2,7 @@ name: FORIRA Captain Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, rebuild/uber-style-v1]
     paths:
       - "driver-app/**"
       - ".github/workflows/driver-apk.yml"
@@ -19,10 +19,12 @@ jobs:
         working-directory: driver-app
     steps:
       - name: Check out FORIRA
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v4
         with:
           node-version: 22
 
