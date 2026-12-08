@@ -44,6 +44,8 @@ import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polyline
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -64,7 +66,8 @@ data class ChatMessage(val id: String, val senderId: String, val message: String
 data class CaptainOrder(
     val id: String, val pickup: String, val dropoff: String,
     val fee: String, val distance: String, val status: String,
-    val packageDescription: String, val paymentMethod: String
+    val packageDescription: String, val paymentMethod: String,
+    val pickupLat: Double?, val pickupLng: Double?, val dropoffLat: Double?, val dropoffLng: Double?
 )
 
 class CaptainApi {
@@ -174,7 +177,7 @@ class CaptainApi {
     }
 
     suspend fun orders(token: String, uid: String): List<CaptainOrder> {
-        val fields = "select=id,pickup_address,dropoff_address,distance_km,delivery_fee,status,driver_id,created_at,package_description,payment_method"
+        val fields = "select=id,pickup_address,pickup_lat,pickup_lng,dropoff_address,dropoff_lat,dropoff_lng,distance_km,delivery_fee,status,driver_id,created_at,package_description,payment_method"
         val pendingPath = "rest/v1/delivery_orders?$fields&driver_id=is.null&status=eq.pending&order=created_at.desc&limit=60"
         val activePath = "rest/v1/delivery_orders?$fields&driver_id=eq.$uid&status=in.(accepted,arrived_pickup,picked_up,arrived_dropoff)&order=created_at.desc&limit=60"
         val pending = JSONArray(call(pendingPath, token=token))
@@ -188,7 +191,11 @@ class CaptainApi {
                     CaptainOrder(id, o.optString("pickup_address","غير محدد"),
                         o.optString("dropoff_address","غير محدد"), o.optString("delivery_fee","—"),
                         o.optString("distance_km","—"), o.optString("status","pending"),
-                        o.optString("package_description",""), o.optString("payment_method","cash"))
+                        o.optString("package_description",""), o.optString("payment_method","cash"),
+                        o.optDouble("pickup_lat", Double.NaN).takeIf { it.isFinite() },
+                        o.optDouble("pickup_lng", Double.NaN).takeIf { it.isFinite() },
+                        o.optDouble("dropoff_lat", Double.NaN).takeIf { it.isFinite() },
+                        o.optDouble("dropoff_lng", Double.NaN).takeIf { it.isFinite() })
                 )
             }
         }
@@ -235,7 +242,11 @@ class CaptainApi {
             if (id.isBlank()) null else CaptainOrder(
                 id, o.optString("pickup_address","غير محدد"), o.optString("dropoff_address","غير محدد"),
                 o.optString("delivery_fee","0"), o.optString("distance_km","—"), "delivered",
-                o.optString("package_description",""), o.optString("payment_method","cash")
+                o.optString("package_description",""), o.optString("payment_method","cash"),
+                o.optDouble("pickup_lat", Double.NaN).takeIf { it.isFinite() },
+                o.optDouble("pickup_lng", Double.NaN).takeIf { it.isFinite() },
+                o.optDouble("dropoff_lat", Double.NaN).takeIf { it.isFinite() },
+                o.optDouble("dropoff_lng", Double.NaN).takeIf { it.isFinite() }
             )
         }
     }
@@ -459,7 +470,7 @@ fun ForiraCaptainApp() {
                         "الرئيسية" -> {
                             Column(Modifier.weight(1f)) {
                                 Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal=14.dp)) {
-                                    AlexandriaMap()
+                                    AlexandriaMap(orders.firstOrNull { it.status != "pending" } ?: orders.firstOrNull())
                                 }
                                 Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                     InfoTile("الطلبات", orders.size.toString(), Modifier.weight(1f))
@@ -704,8 +715,39 @@ private fun InfoTile(title: String, value: String, modifier: Modifier = Modifier
     }
 }
 
+private suspend fun fetchCaptainRoute(order: CaptainOrder): List<GeoPoint> = withContext(Dispatchers.IO) {
+    val startLat = order.pickupLat
+    val startLng = order.pickupLng
+    val endLat = order.dropoffLat
+    val endLng = order.dropoffLng
+    if (startLat == null || startLng == null || endLat == null || endLng == null) return@withContext emptyList()
+    try {
+        val url = "https://router.project-osrm.org/route/v1/driving/" + startLng + "," + startLat + ";" +
+            endLng + "," + endLat + "?overview=full&geometries=geojson"
+        val client = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
+        val request = Request.Builder().url(url).header("User-Agent", "FORIRA-Captain-Android").build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@withContext emptyList()
+            val root = JSONObject(response.body?.string().orEmpty())
+            val routes = root.optJSONArray("routes") ?: return@withContext emptyList()
+            if (routes.length() == 0) return@withContext emptyList()
+            val coords = routes.getJSONObject(0).getJSONObject("geometry").getJSONArray("coordinates")
+            (0 until coords.length()).map { i ->
+                val point = coords.getJSONArray(i)
+                GeoPoint(point.getDouble(1), point.getDouble(0))
+            }
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
 @Composable
-private fun AlexandriaMap() {
+private fun AlexandriaMap(order: CaptainOrder?) {
+    var routePoints by remember(order?.id) { mutableStateOf(emptyList<GeoPoint>()) }
+    LaunchedEffect(order?.id) {
+        routePoints = if (order != null) fetchCaptainRoute(order) else emptyList()
+    }
     AndroidView(factory = { ctx ->
         MapView(ctx).apply {
             setTileSource(TileSourceFactory.MAPNIK)
@@ -713,6 +755,36 @@ private fun AlexandriaMap() {
             controller.setZoom(12.5)
             controller.setCenter(GeoPoint(31.2001,29.9187))
         }
+    }, update = { map ->
+        map.overlays.clear()
+        if (order != null && order.pickupLat != null && order.pickupLng != null &&
+            order.dropoffLat != null && order.dropoffLng != null) {
+            val pickup = GeoPoint(order.pickupLat, order.pickupLng)
+            val dropoff = GeoPoint(order.dropoffLat, order.dropoffLng)
+            if (routePoints.size > 1) {
+                val routeLine = Polyline().apply {
+                    setPoints(routePoints)
+                    title = "مسار التوصيل"
+                }
+                map.overlays.add(routeLine)
+            }
+            map.overlays.add(Marker(map).apply {
+                position = pickup
+                title = "نقطة الاستلام"
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+            })
+            map.overlays.add(Marker(map).apply {
+                position = dropoff
+                title = "نقطة التسليم"
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+            })
+            map.controller.setZoom(13.5)
+            map.controller.setCenter(GeoPoint((pickup.latitude + dropoff.latitude) / 2, (pickup.longitude + dropoff.longitude) / 2))
+        } else {
+            map.controller.setZoom(12.5)
+            map.controller.setCenter(GeoPoint(31.2001,29.9187))
+        }
+        map.invalidate()
     }, modifier=Modifier.fillMaxSize())
 }
 
