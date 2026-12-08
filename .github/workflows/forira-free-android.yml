@@ -56,14 +56,14 @@ jobs:
       - name: Generate Android project
         env:
           EXPO_PUBLIC_SUPABASE_URL: https://skwlowiveaklsvhuvfjx.supabase.co
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_J3mwao-2VwayHLjyXe0ong-HxuGQYGd
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_J3mwao-2VwayHLjyXe0ong_HxuGQYGd
         run: CI=1 npx expo prebuild --platform android --clean
 
       - name: Build release APK (retry temporary Maven rate limits)
         working-directory: android
         env:
           EXPO_PUBLIC_SUPABASE_URL: https://skwlowiveaklsvhuvfjx.supabase.co
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_J3mwao-2VwayHLjyXe0ong-HxuGQYGd
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_J3mwao-2VwayHLjyXe0ong_HxuGQYGd
         run: |
           set -euo pipefail
           chmod +x gradlew
