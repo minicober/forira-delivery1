@@ -126,14 +126,26 @@ class CaptainApi {
     }
 
     suspend fun orders(token: String, uid: String): List<CaptainOrder> {
-        val path = "rest/v1/delivery_orders?select=id,pickup_address,dropoff_address,distance_km,delivery_fee,status,driver_id,created_at&or=(driver_id.eq.$uid,status.eq.pending)&order=created_at.desc&limit=60"
-        val rows = JSONArray(call(path, token=token))
-        return (0 until rows.length()).map { i ->
-            val o = rows.getJSONObject(i)
-            CaptainOrder(o.optString("id"), o.optString("pickup_address","غير محدد"),
-                o.optString("dropoff_address","غير محدد"), o.optString("delivery_fee","—"),
-                o.optString("distance_km","—"), o.optString("status","pending"))
-        }.filter { it.id.isNotBlank() }
+        val fields = "select=id,pickup_address,dropoff_address,distance_km,delivery_fee,status,driver_id,created_at"
+        val pendingPath = "rest/v1/delivery_orders?$fields&driver_id=is.null&status=eq.pending&order=created_at.desc&limit=60"
+        val activePath = "rest/v1/delivery_orders?$fields&driver_id=eq.$uid&status=in.(accepted,arrived_pickup,picked_up,arrived_dropoff)&order=created_at.desc&limit=60"
+        val pending = JSONArray(call(pendingPath, token=token))
+        val active = JSONArray(call(activePath, token=token))
+        val combined = ArrayList<CaptainOrder>()
+        fun append(rows: JSONArray) {
+            for (i in 0 until rows.length()) {
+                val o = rows.getJSONObject(i)
+                val id = o.optString("id")
+                if (id.isNotBlank()) combined.add(
+                    CaptainOrder(id, o.optString("pickup_address","غير محدد"),
+                        o.optString("dropoff_address","غير محدد"), o.optString("delivery_fee","—"),
+                        o.optString("distance_km","—"), o.optString("status","pending"))
+                )
+            }
+        }
+        append(active)
+        append(pending)
+        return combined
     }
 
     suspend fun rpc(token: String, name: String, orderId: String? = null, available: Boolean? = null, nextStatus: String? = null) {
