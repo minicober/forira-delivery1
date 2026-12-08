@@ -127,12 +127,12 @@ Deno.serve(async (req: Request) => {
     }
 
     const distanceKm = Math.round((meters / 1000) * 100) / 100;
-    // Passenger meter tariff: 15 EGP flag-fall + 5 EGP per routed kilometer.
-    // Package delivery continues to use the existing database pricing settings.
-    const baseFare = orderType === "passenger" ? 15 : Number(pricing.base_fee);
-    const pricePerKm = orderType === "passenger" ? 5 : Number(pricing.price_per_km);
+    // FORIRA tariff for every customer order: 15 EGP start fee + 5 EGP per routed kilometer.
+    // Charge proportionally for partial kilometers; round the final amount up to a whole pound.
+    const baseFare = 15;
+    const pricePerKm = 5;
     const calculated = baseFare + distanceKm * pricePerKm;
-    const calculatedFee = Math.max(Number(pricing.minimum_fee), Math.ceil(calculated));
+    const calculatedFee = Math.ceil(calculated);
     const quotedFee = Number(body.quoted_delivery_fee);\n    const quotedDistance = Number(body.quoted_distance_km);\n    // The customer confirms the exact quote already shown; reject stale/mismatched quotes.\n    const hasConfirmedQuote = Number.isFinite(quotedFee) && Number.isFinite(quotedDistance) && quotedFee >= Number(pricing.minimum_fee) && Math.abs(quotedDistance-distanceKm) <= 0.25;\n    const deliveryFee = hasConfirmedQuote ? Math.round(quotedFee) : calculatedFee;
 
     if (body.quote_only === true) {
