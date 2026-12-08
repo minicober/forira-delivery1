@@ -127,11 +127,24 @@ Deno.serve(async (req: Request) => {
     const pricePerKm = 5;
     const calculated = baseFare + distanceKm * pricePerKm;
     const calculatedFee = Math.ceil(calculated);
-    // Always persist the server-calculated tariff; never trust a price sent by the app.
+    // Always calculate the tariff on the server; never trust a price sent by the app.
     const deliveryFee = calculatedFee;
+    const currentQuote = { distance_km: distanceKm, delivery_fee: deliveryFee, order_type: orderType, base_fare: baseFare, price_per_km: pricePerKm, currency: "EGP" };
 
     if (body.quote_only === true) {
-      return json(200, { quote: { distance_km: distanceKm, delivery_fee: deliveryFee, order_type: orderType, base_fare: baseFare, price_per_km: pricePerKm, currency: "EGP" } });
+      return json(200, { quote: currentQuote });
+    }
+
+    // The route provider is queried again at submission time. If its route changed
+    // since the customer saw the estimate, stop before inserting the order and ask
+    // the customer to review the new server-calculated amount.
+    const quotedDistance = Number(body.quoted_distance_km);
+    const quotedFee = Number(body.quoted_delivery_fee);
+    if (!Number.isFinite(quotedDistance) || !Number.isFinite(quotedFee)) {
+      return json(400, { error: "احسب السعر والمسافة قبل تأكيد الطلب" });
+    }
+    if (Math.abs(quotedDistance - distanceKm) > 0.01 || Math.round(quotedFee) !== deliveryFee) {
+      return json(200, { quote_changed: true, quote: currentQuote });
     }
 
     const { data: order, error: insertError } = await supabase
