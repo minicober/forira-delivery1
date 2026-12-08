@@ -71,6 +71,10 @@ export default function App() {
   const [ratingOrderBusy, setRatingOrderBusy] = useState<string | null>(null);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [orderContacts, setOrderContacts] = useState<Record<string, any>>({});
+  const [chatOrderId, setChatOrderId] = useState<string | null>(null);
+  const [chatMessages, setChatMessages] = useState<any[]>([]);
+  const [chatText, setChatText] = useState('');
+  const [chatBusy, setChatBusy] = useState(false);
   const seenAvailableOrderIds = useRef<Set<string> | null>(null);
   const soundBusy = useRef(false);
 
@@ -109,6 +113,41 @@ export default function App() {
       setRatingSummary({ average: values.length ? values.reduce((a: number,b: number)=>a+b,0)/values.length : 0, count: values.length });
     });
   }, [session]);
+
+  async function loadDriverChat(orderId: string) {
+    if (!supabase || !session) return;
+    const { data, error } = await supabase.from('order_chat_messages')
+      .select('id, order_id, sender_id, message, created_at')
+      .eq('order_id', orderId).order('created_at', { ascending: true }).limit(100);
+    if (error) { Alert.alert('تعذر تحميل المحادثة', error.message); return; }
+    setChatMessages(data || []);
+  }
+
+  useEffect(() => {
+    if (!chatOrderId || !session || !supabase) return;
+    void loadDriverChat(chatOrderId);
+    const channel = supabase.channel('captain-chat-' + chatOrderId)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'order_chat_messages', filter: 'order_id=eq.' + chatOrderId },
+        payload => setChatMessages(old => old.some(m => m.id === payload.new.id) ? old : [...old, payload.new]))
+      .subscribe();
+    return () => { void supabase?.removeChannel(channel); };
+  }, [chatOrderId, session]);
+
+  async function sendDriverChatMessage() {
+    const message = chatText.trim();
+    if (!supabase || !session || !chatOrderId || !message || chatBusy || message.length > 1000) return;
+    setChatBusy(true);
+    try {
+      const { error } = await supabase.from('order_chat_messages').insert({
+        order_id: chatOrderId, sender_id: session.user.id, message,
+      });
+      if (error) throw error;
+      setChatText('');
+      await loadDriverChat(chatOrderId);
+    } catch (error) {
+      Alert.alert('تعذر إرسال الرسالة', error instanceof Error ? error.message : 'حاول مرة أخرى.');
+    } finally { setChatBusy(false); }
+  }
 
   async function submitCustomerRating(orderId: string) {
     if (!supabase || !customerRatings[orderId] || ratingOrderBusy || savedCustomerRatings[orderId]) return;
@@ -502,7 +541,7 @@ export default function App() {
         {orders.length === 0 ? <Text style={s.nextText}>لا توجد طلبات قيد التنفيذ حاليًا.</Text> : orders.map(order => <View key={order.id} style={s.orderItem}>
           <Text style={s.orderStatus}>{order.order_type === 'passenger' ? (order.status === 'picked_up' || order.status === 'arrived_dropoff' ? 'الراكب مع الكابتن الآن' : order.status === 'arrived_pickup' ? 'وصلت إلى الراكب' : 'تم إسناد مشوار راكب إليك') : (order.status === 'picked_up' || order.status === 'arrived_dropoff' ? 'تم استلام الشحنة' : order.status === 'arrived_pickup' ? 'وصلت إلى مكان الاستلام' : 'تم إسناد الطلب إليك')}</Text>
           <Text style={s.orderLine}>من: {order.pickup_address}</Text><Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
-          {!!orderContacts[order.id]?.photo_url && <View style={{flexDirection:'row',alignItems:'center',gap:10,marginVertical:6}}><Image source={{uri:orderContacts[order.id].photo_url}} style={{width:48,height:48,borderRadius:24}} /><Text style={s.orderLine}>{orderContacts[order.id].name || 'العميل'}</Text></View>}{!!orderContacts[order.id]?.phone && <Text style={s.orderLine}>هاتف العميل: {orderContacts[order.id].phone}</Text>}
+          {!!orderContacts[order.id]?.photo_url && <View style={{flexDirection:'row',alignItems:'center',gap:10,marginVertical:6}}><Image source={{uri:orderContacts[order.id].photo_url}} style={{width:48,height:48,borderRadius:24}} /><Text style={s.orderLine}>{orderContacts[order.id].name || 'العميل'}</Text></View>}<View style={{flexDirection:'row',gap:8,marginVertical:8}}><Pressable onPress={()=>setChatOrderId(order.id)} style={[s.button,{flex:1,marginTop:0}]}><Text style={s.buttonText}>محادثة العميل 💬</Text></Pressable><Pressable disabled={!orderContacts[order.id]?.phone} onPress={()=>{const p=String(orderContacts[order.id]?.phone||'').replace(/[\\s()-]/g,''); if(p) Linking.openURL('tel:'+p).catch(()=>Alert.alert('تعذر الاتصال','راجع صلاحية الاتصال.'));}} style={[s.outline,{flex:1,marginTop:0,opacity:orderContacts[order.id]?.phone?1:0.5}]}><Text style={s.outlineText}>{orderContacts[order.id]?.phone?'اتصال بالعميل ☎':'رقم غير متاح'}</Text></Pressable></View>
           <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
           <OrderMap order={order} currentCoords={currentCoords} />
           {(order.status === 'accepted' || order.status === 'arrived_pickup') && <Pressable disabled={busy} onPress={()=>cancelAssignedOrder(order.id)} style={[s.outline,busy&&s.dim]}><Text style={{color:'#B42318',fontWeight:'900'}}>إلغاء الرحلة</Text></Pressable>}{order.status === 'accepted' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_pickup')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة الاستلام</Text></Pressable> : order.status === 'arrived_pickup' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'picked_up')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{order.order_type === 'passenger' ? 'تأكيد ركوب العميل' : 'تأكيد استلام الطلب'}</Text></Pressable> : order.status === 'picked_up' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_dropoff')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة التسليم</Text></Pressable> : <Pressable disabled={busy} onPress={()=>Alert.alert('إنهاء الرحلة', 'هل وصلت وسلمت الطلب أو أنهيت مشوار الراكب بالفعل؟', [{text:'رجوع',style:'cancel'},{text:'نعم، إنهاء الرحلة',style:'destructive',onPress:()=>advanceOrder(order.id,'delivered')}])} style={[s.button,busy&&s.dim,{backgroundColor:'#16845B'}]}><Text style={s.buttonText}>إنهاء الرحلة ✓</Text></Pressable>}
@@ -518,7 +557,25 @@ export default function App() {
       <Pressable onPress={logout} style={s.outline}><Text style={s.outlineText}>تسجيل الخروج</Text></Pressable>
     </View>}
     <View style={s.footer}><Text style={s.footerBrand}>FORIRA • CAPTAIN</Text><Text style={s.footerText}>اطلب وإحنا نوصل</Text></View>
-  </ScrollView></SafeAreaView>;
+  </ScrollView>
+    <Modal visible={!!chatOrderId} animationType="slide" onRequestClose={()=>setChatOrderId(null)}>
+      <SafeAreaView style={{flex:1,backgroundColor:'#F5F8F9'}}>
+        <View style={{padding:16,backgroundColor:NAVY,flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
+          <Text style={{color:'#fff',fontSize:19,fontWeight:'900'}}>محادثة العميل</Text>
+          <Pressable onPress={()=>setChatOrderId(null)}><Text style={{color:'#fff',fontWeight:'900'}}>إغلاق ✕</Text></Pressable>
+        </View>
+        <ScrollView style={{flex:1}} contentContainerStyle={{padding:14,gap:9}}>
+          {chatMessages.length===0?<Text style={s.nextText}>ابدأ المحادثة مع العميل.</Text>:chatMessages.map(m=><View key={m.id} style={{alignSelf:m.sender_id===session?.user.id?'flex-end':'flex-start',maxWidth:'85%',backgroundColor:m.sender_id===session?.user.id?'#DDF7F1':'#FFFFFF',padding:12,borderRadius:14}}>
+            <Text style={{color:NAVY,textAlign:'right'}}>{m.message}</Text><Text style={{fontSize:10,color:'#75858C',marginTop:4}}>{new Date(m.created_at).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})}</Text>
+          </View>)}
+        </ScrollView>
+        <View style={{padding:12,flexDirection:'row',gap:8,backgroundColor:'#fff'}}>
+          <TextInput value={chatText} onChangeText={setChatText} placeholder="اكتب رسالتك..." maxLength={1000} style={[s.input,{flex:1,marginBottom:0,textAlign:'right'}]}/>
+          <Pressable disabled={chatBusy||!chatText.trim()} onPress={sendDriverChatMessage} style={[s.button,{marginTop:0,justifyContent:'center',opacity:chatBusy||!chatText.trim()?0.5:1}]}><Text style={s.buttonText}>{chatBusy?'...':'إرسال'}</Text></Pressable>
+        </View>
+      </SafeAreaView>
+    </Modal>
+  </SafeAreaView>;
 }
 
 const s=StyleSheet.create({
