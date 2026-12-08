@@ -25,7 +25,8 @@
     "expo-notifications": "~0.32.17",
     "expo-constants": "~18.0.14",
     "expo-device": "~8.0.10",
-    "react-native-maps": "1.20.1"
+    "react-native-maps": "1.20.1",
+    "expo-speech": "~14.0.7"
   },
   "devDependencies": {
     "@types/react": "~19.1.10",
