@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationListener
 import android.location.LocationManager
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
@@ -216,6 +218,9 @@ fun ForiraCaptainApp() {
     var error by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf("الرئيسية") }
     var avatarUploading by remember { mutableStateOf(false) }
+    var knownPendingIds by remember { mutableStateOf<Set<String>?>(null) }
+    val alertTone = remember { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) }
+    DisposableEffect(Unit) { onDispose { alertTone.release() } }
     val scope = rememberCoroutineScope()
     val currentBusy by rememberUpdatedState(busy)
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
@@ -261,8 +266,16 @@ fun ForiraCaptainApp() {
                 profile = api.profile(activeToken, id)
                     ?: throw IOException("ملف الكابتن غير موجود. تواصل مع دعم فوريرا.")
                 if (profile?.optString("verification_status") == "approved") {
-                    orders = api.orders(activeToken, id)
+                    val latestOrders = api.orders(activeToken, id)
+                    val pendingIds = latestOrders.filter { it.status == "pending" }.map { it.id }.toSet()
+                    val previousIds = knownPendingIds
+                    if (previousIds != null && (pendingIds - previousIds).isNotEmpty()) {
+                        alertTone.startTone(ToneGenerator.TONE_PROP_BEEP, 450)
+                    }
+                    knownPendingIds = pendingIds
+                    orders = latestOrders
                 } else {
+                    knownPendingIds = emptySet()
                     orders = emptyList()
                 }
             } catch (e: Exception) {
