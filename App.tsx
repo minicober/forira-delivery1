@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Audio } from 'expo-av';
+import * as Speech from 'expo-speech';
 import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal, Image, Linking } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -265,11 +266,27 @@ export default function App() {
   useEffect(() => {
     const status = activeOrder?.status;
     const previous = previousOrderStatus.current;
-    if (status && previous && status !== previous && status === 'cancelled' && activeOrder?.cancellation_reason === 'no_captain_timeout') { Alert.alert('تم إلغاء الطلب تلقائيًا', 'لم يقبل أي كابتن الطلب خلال 10 دقائق، لذلك تم إلغاؤه. يمكنك إنشاء طلب جديد.'); }
-    if (status && previous && status !== previous && ['accepted','arrived_pickup','arrived_dropoff'].includes(status)) {
-      void playCustomerStatusAlert();
-      const message = status === 'accepted' ? 'الكابتن قبل طلبك وهو في طريقه إليك.' : status === 'arrived_pickup' ? 'الكابتن وصل إلى نقطة الاستلام.' : 'الكابتن وصل إلى نقطة التسليم.';
-      Alert.alert('تحديث من الكابتن', message);
+    if (status && previous && status !== previous && status === 'cancelled' && activeOrder?.cancellation_reason === 'no_captain_timeout') {
+      Alert.alert('تم إلغاء الطلب تلقائيًا', 'لم يقبل أي كابتن الطلب خلال 10 دقائق، لذلك تم إلغاؤه. يمكنك إنشاء طلب جديد.');
+    }
+    if (status && previous && status !== previous) {
+      const messages: Record<string, string> = {
+        accepted: 'الكابتن قبل طلبك وهو في طريقه إليك.',
+        arrived_pickup: 'الكابتن وصل إلى نقطة الاستلام.',
+        picked_up: 'تم استلام الطلب. الكابتن في الطريق إليك.',
+        arrived_dropoff: 'الكابتن وصل إلى نقطة التسليم.',
+        delivered: 'تم تسليم الطلب بنجاح. شكرًا لاستخدام فوريرا.'
+      };
+      const message = messages[status];
+      if (message) {
+        void playCustomerStatusAlert();
+        const coords = driverTracking && Number.isFinite(Number(driverTracking.latitude)) && Number.isFinite(Number(driverTracking.longitude))
+          ? ` إحداثيات الكابتن: خط العرض ${Number(driverTracking.latitude).toFixed(5)}، خط الطول ${Number(driverTracking.longitude).toFixed(5)}.`
+          : '';
+        Speech.stop();
+        Speech.speak(message + coords, { language: 'ar-EG', rate: 0.92, pitch: 1.0 });
+        Alert.alert('تحديث من الكابتن', message);
+      }
     }
     if (status) previousOrderStatus.current = status;
   }, [activeOrder?.status]);
