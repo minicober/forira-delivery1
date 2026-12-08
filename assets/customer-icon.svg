@@ -1,48 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
 <defs>
- <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#07152F"/><stop offset=".58" stop-color="#102E55"/><stop offset="1" stop-color="#087F86"/></linearGradient>
- <linearGradient id="orange" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFD15A"/><stop offset=".52" stop-color="#FF8A24"/><stop offset="1" stop-color="#E94D24"/></linearGradient>
- <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#45E2D0"/><stop offset="1" stop-color="#129EAB"/></linearGradient>
- <filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="28"/></filter>
- <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="18"/></filter>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#07152F"/><stop offset=".62" stop-color="#12345D"/><stop offset="1" stop-color="#087F86"/></linearGradient>
+ <linearGradient id="orange" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFC24A"/><stop offset=".55" stop-color="#FF8A24"/><stop offset="1" stop-color="#E94D24"/></linearGradient>
+ <linearGradient id="teal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#52E2D2"/><stop offset="1" stop-color="#0D9AA5"/></linearGradient>
 </defs>
 <rect width="1024" height="1024" rx="220" fill="url(#bg)"/>
-<circle cx="520" cy="430" r="300" fill="#FF8A24" opacity=".18" filter="url(#glow)"/>
-<path d="M0 650 110 590 180 620 250 540 325 600 400 535 470 600 550 520 640 600 720 540 810 605 900 520 1024 590V850H0Z" fill="#0A2346" opacity=".95"/>
-<path d="M90 620v-95h55v95m25 0v-145h70v145m30 0v-82h48v82m440 0v-150h55v150m30 0v-105h55v105m35 0v-185h42v185" fill="#123D68"/>
-<path d="M770 470v-95h14v-38h14v38h14v95m-44-95h58" fill="none" stroke="#34C9D1" stroke-width="12" stroke-linecap="round"/>
-<path d="M125 570q35-70 70 0m-70 0v65m70-65v65" fill="none" stroke="#27C7C5" stroke-width="10" stroke-linecap="round"/>
-<path d="M160 820C330 710 430 880 590 760S820 650 950 720" fill="none" stroke="#FF8A24" stroke-width="34" stroke-linecap="round" opacity=".95"/>
-<path d="M160 820C330 710 430 880 590 760S820 650 950 720" fill="none" stroke="#FFE18A" stroke-width="8" stroke-linecap="round"/>
-<path d="M512 105c-148 0-268 120-268 268 0 170 268 368 268 368s268-198 268-368c0-148-120-268-268-268Z" fill="url(#orange)" stroke="#FFE7B8" stroke-width="18"/>
-<circle cx="512" cy="373" r="126" fill="#10264B" stroke="#FFF1D9" stroke-width="17"/>
-<ellipse cx="520" cy="846" rx="330" ry="62" fill="#020B1B" opacity=".55" filter="url(#shadow)"/>
-<!-- delivery box -->
-<path d="M225 580 395 545 458 650 286 700Z" fill="url(#orange)" stroke="#07152F" stroke-width="22" stroke-linejoin="round"/>
-<path d="M260 585 390 560 418 607 286 637Z" fill="#FFD15A" opacity=".8"/>
-<path d="M270 640 420 608" stroke="#07152F" stroke-width="16"/>
-<!-- scooter wheels -->
-<circle cx="370" cy="820" r="105" fill="#07152F" stroke="#DDEAF3" stroke-width="20"/>
-<circle cx="370" cy="820" r="53" fill="#183D66" stroke="#FF9A2D" stroke-width="15"/>
-<circle cx="760" cy="820" r="105" fill="#07152F" stroke="#DDEAF3" stroke-width="20"/>
-<circle cx="760" cy="820" r="53" fill="#183D66" stroke="#FF9A2D" stroke-width="15"/>
-<!-- scooter body -->
-<path d="M365 760 470 670 620 675 735 760 805 785 780 820 655 820 610 755 480 775 430 830 355 830Z" fill="url(#orange)" stroke="#07152F" stroke-width="24" stroke-linejoin="round"/>
-<path d="M590 690 690 690 745 755 650 755Z" fill="#FFD15A"/>
-<path d="M700 668 775 650 810 685 770 712" fill="none" stroke="#07152F" stroke-width="25" stroke-linecap="round"/>
-<path d="M774 650 835 645" stroke="#D9F8FF" stroke-width="17" stroke-linecap="round"/>
-<!-- rider body -->
-<path d="M470 660 495 535 605 485 675 550 640 680 575 720Z" fill="#FF8A24" stroke="#07152F" stroke-width="25" stroke-linejoin="round"/>
-<path d="M510 555 580 530 625 570 600 630 520 625Z" fill="#10264B"/>
-<path d="M520 650 610 640 680 690 645 735 540 715Z" fill="#10264B" stroke="#07152F" stroke-width="20"/>
-<!-- helmet -->
-<path d="M490 495c-5-80 52-145 126-145 72 0 120 54 113 130l-26 66-126 3Z" fill="url(#orange)" stroke="#07152F" stroke-width="24"/>
-<path d="M598 397q70-18 105 37l-15 57-92-10Z" fill="#0A2346" stroke="#D8F7FF" stroke-width="14" stroke-linejoin="round"/>
-<path d="M493 510 460 550 500 570" fill="none" stroke="#07152F" stroke-width="24" stroke-linecap="round"/>
-<!-- arms and handlebars -->
-<path d="M545 585 660 650 735 670" fill="none" stroke="#FF9B37" stroke-width="48" stroke-linecap="round"/>
-<path d="M730 670 790 650" fill="none" stroke="#07152F" stroke-width="22" stroke-linecap="round"/>
-<!-- speed streaks -->
-<path d="M95 735h145m-165 50h130m-95 50h105" stroke="#39D4D2" stroke-width="15" stroke-linecap="round" opacity=".9"/>
-<rect x="18" y="18" width="988" height="988" rx="220" fill="none" stroke="#53D7D2" stroke-opacity=".55" stroke-width="12"/>
+<path d="M0 660Q220 570 410 660T1024 620V1024H0Z" fill="#0A2143"/>
+<path d="M115 685Q350 510 560 680T930 620" fill="none" stroke="#FF8A24" stroke-width="24" stroke-linecap="round"/>
+<path d="M150 745Q370 585 560 740T900 690" fill="none" stroke="#36D1CF" stroke-width="12" stroke-linecap="round"/>
+<!-- courier -->
+<circle cx="305" cy="300" r="100" fill="#F2B58A" stroke="#07152F" stroke-width="20"/>
+<path d="M205 290Q210 150 320 150Q420 155 410 275L370 245Q310 220 240 270Z" fill="url(#orange)" stroke="#07152F" stroke-width="20"/>
+<path d="M255 300q20-22 42 0m40 0q20-22 42 0" fill="none" stroke="#10264B" stroke-width="14" stroke-linecap="round"/>
+<path d="M280 355q35 32 75 0" fill="none" stroke="#10264B" stroke-width="13" stroke-linecap="round"/>
+<path d="M175 430Q300 365 425 435L470 700H145Z" fill="url(#orange)" stroke="#07152F" stroke-width="22"/>
+<path d="M225 445L320 520 405 445" fill="none" stroke="#FFF4E8" stroke-width="18"/>
+<!-- customer -->
+<circle cx="730" cy="315" r="95" fill="#EFB58F" stroke="#07152F" stroke-width="20"/>
+<path d="M630 310Q610 170 740 165Q855 175 830 335L790 260Q720 225 650 290Z" fill="#4A2A27" stroke="#07152F" stroke-width="18"/>
+<path d="M680 315q18-20 36 0m40 0q18-20 36 0" fill="none" stroke="#10264B" stroke-width="13" stroke-linecap="round"/>
+<path d="M695 365q35 30 70 0" fill="none" stroke="#10264B" stroke-width="13" stroke-linecap="round"/>
+<path d="M610 450Q730 390 850 455L910 700H570Z" fill="#2D78A5" stroke="#07152F" stroke-width="22"/>
+<!-- parcel handoff -->
+<path d="M380 515L640 515L680 735L345 735Z" fill="url(#orange)" stroke="#07152F" stroke-width="24" stroke-linejoin="round"/>
+<path d="M510 520V730M365 590H660" stroke="#FFE9C8" stroke-width="18"/>
+<path d="M445 625h125" stroke="#10264B" stroke-width="22" stroke-linecap="round"/>
+<path d="M410 480Q465 500 490 550M610 480Q570 500 550 550" fill="none" stroke="#F2B58A" stroke-width="42" stroke-linecap="round"/>
+<!-- location pin -->
+<path d="M820 95c-62 0-110 48-110 108 0 70 110 160 110 160s110-90 110-160c0-60-48-108-110-108Z" fill="#F04438" stroke="#FFF0E4" stroke-width="14"/>
+<circle cx="820" cy="203" r="38" fill="#FFF"/>
+<rect x="18" y="18" width="988" height="988" rx="220" fill="none" stroke="#48D7D2" stroke-opacity=".6" stroke-width="12"/>
 </svg>
