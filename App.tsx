@@ -81,7 +81,8 @@ export default function App() {
   const [ratingSent, setRatingSent] = useState(false);
   const [ratingBusy, setRatingBusy] = useState(false);
   const [tripHistory, setTripHistory] = useState<any[]>([]);
-  const [historyBusy, setHistoryBusy] = useState(false);\n  const [showHistory, setShowHistory] = useState(false);\n  const [chatMessages, setChatMessages] = useState<any[]>([]);\n  const [chatText, setChatText] = useState('');\n  const [chatOpen, setChatOpen] = useState(false);\n  const [chatBusy, setChatBusy] = useState(false);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);\n  const [chatMessages, setChatMessages] = useState<any[]>([]);\n  const [chatText, setChatText] = useState('');\n  const [chatOpen, setChatOpen] = useState(false);\n  const [chatBusy, setChatBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
