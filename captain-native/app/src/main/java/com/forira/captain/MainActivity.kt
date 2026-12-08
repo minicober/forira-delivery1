@@ -176,17 +176,30 @@ fun ForiraCaptainApp() {
         scope.launch {
             busy = true; error = ""
             try {
-                api.validateCaptain(t, id)
-                profile = api.profile(t, id)
+                var activeToken = t
+                try {
+                    api.validateCaptain(activeToken, id)
+                } catch (authError: Exception) {
+                    val savedRefreshToken = refreshToken
+                    if (savedRefreshToken.isNullOrBlank()) throw authError
+                    val renewed = api.refreshSession(savedRefreshToken)
+                    activeToken = renewed.getString("access_token")
+                    refreshToken = renewed.optString("refresh_token").takeIf { it.isNotBlank() } ?: savedRefreshToken
+                    token = activeToken
+                    prefs.edit().putString("access_token", activeToken)
+                        .putString("refresh_token", refreshToken).apply()
+                }
+                api.validateCaptain(activeToken, id)
+                profile = api.profile(activeToken, id)
                     ?: throw IOException("ملف الكابتن غير موجود. تواصل مع دعم فوريرا.")
                 if (profile?.optString("verification_status") == "approved") {
-                    orders = api.orders(t, id)
+                    orders = api.orders(activeToken, id)
                 } else {
                     orders = emptyList()
                 }
             } catch (e: Exception) {
                 error = e.message ?: "تعذر تحميل البيانات"
-                if (error.contains("JWT", ignoreCase = true) || error.contains("token", ignoreCase = true) || error.contains("expired", ignoreCase = true)) {
+                if (error.contains("JWT", ignoreCase = true) || error.contains("token", ignoreCase = true) || error.contains("expired", ignoreCase = true) || error.contains("refresh", ignoreCase = true)) {
                     prefs.edit().clear().apply()
                     token = null; refreshToken = null; uid = null
                 }
@@ -219,15 +232,17 @@ fun ForiraCaptainApp() {
                             busy = true; error = ""
                             try {
                                 val result = api.signIn(email.trim(), password)
-                                token = result.getString("access_token")
-                                uid = result.optJSONObject("user")?.optString("id")
+                                val newAccessToken = result.getString("access_token")
+                                val newUserId = result.optJSONObject("user")?.optString("id")
                                     ?: result.optString("user_id").takeIf { it.isNotBlank() }
-                                    ?: api.currentUser(token!!)
-                                api.validateCaptain(token!!, uid!!)
+                                    ?: api.currentUser(newAccessToken)
+                                api.validateCaptain(newAccessToken, newUserId)
+                                token = newAccessToken
+                                uid = newUserId
                                 refreshToken = result.optString("refresh_token").takeIf { it.isNotBlank() }
-                                prefs.edit().putString("access_token", token)
+                                prefs.edit().putString("access_token", newAccessToken)
                                     .putString("refresh_token", refreshToken)
-                                    .putString("user_id", uid).apply()
+                                    .putString("user_id", newUserId).apply()
                             } catch (e: Exception) { error = e.message ?: "تعذر تسجيل الدخول" }
                             finally { busy = false }
                         }
