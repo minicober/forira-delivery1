@@ -567,6 +567,14 @@ export default function App() {
         },
       });
       if (error) throw error;
+      if (data?.quote_changed === true && data?.quote) {
+        setQuote(data.quote);
+        Alert.alert(
+          'تم تحديث السعر قبل التأكيد',
+          `المسافة الفعلية: ${Number(data.quote.distance_km).toFixed(2)} كم\nالسعر الجديد: ${Number(data.quote.delivery_fee).toFixed(0)} جنيه\nلم يتم إنشاء الطلب أو تسجيل أي مبلغ. راجع السعر واضغط التأكيد مرة أخرى إذا كنت موافقًا.`
+        );
+        return;
+      }
       if (!data?.order?.id) throw new Error(data?.error || 'لم يتم تأكيد إنشاء الطلب.');
       await supabase.functions.invoke('forira-notify', { body: { order_id: data.order.id, event: 'new_order' } }).catch(() => {});
       previousOrderStatus.current = data.order.status || 'pending';
@@ -630,7 +638,7 @@ export default function App() {
       <NativeMap pickup={pickupPoint} dropoff={dropoffPoint} onSelect={handleMapSelect} style={styles.mapFull}/>
       <View style={styles.homeTopBar}><View style={styles.topBrandGroup}><View style={styles.brandMark}><Text style={styles.brandMarkText}>F</Text></View><View><Text style={styles.topBrand}>FORIRA</Text><Text style={styles.topBrandSub}>الإسكندرية • توصيل ومشاوير</Text></View></View><Pressable onPress={changeCustomerPhoto} disabled={avatarBusy} style={styles.profileButton}>{customerAvatar?<Image source={{uri:customerAvatar}} style={styles.profileImage}/>:<Text style={styles.profileInitial}>👤</Text>}</Pressable></View>
       <View style={styles.mapHintPill}><View style={styles.liveDot}/><Text style={styles.mapHintText}>{mapTarget==='pickup'?'اضغط لتحديد الاستلام':'اضغط لتحديد التسليم'}</Text></View>
-      <View style={[styles.bottomSheet,{maxHeight:sheetExpanded?'88%':'66%'}]}><Pressable onPress={()=>setSheetExpanded(v=>!v)} style={styles.sheetHandleTouch}><View style={styles.sheetHandle}/><Text style={styles.sheetHandleHint}>{sheetExpanded?'اضغط لعرض الخريطة':'اضغط لتوسيع تفاصيل الرحلة'}</Text></Pressable><ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
+      <View style={[styles.bottomSheet,{maxHeight:sheetExpanded?'90%':'78%'}]}><Pressable onPress={()=>setSheetExpanded(v=>!v)} style={styles.sheetHandleTouch}><View style={styles.sheetHandle}/><Text style={styles.sheetHandleHint}>{sheetExpanded?'اضغط لعرض الخريطة':'اضغط لتوسيع تفاصيل الرحلة'}</Text></Pressable><ScrollView showsVerticalScrollIndicator={true} nestedScrollEnabled keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
         <View style={styles.sheetHeadingRow}><View style={{flex:1}}><Text style={styles.sheetTitle}>رايح فين النهارده؟</Text><Text style={styles.sheetSubtitle}>حدد مشوارك وهنوصلك بسهولة</Text></View><Pressable onPress={handleSignOut} style={styles.logoutMini}><Text style={styles.logoutMiniText}>خروج</Text></Pressable></View>
         {activeOrder&&activeOrder.status!=='delivered'&&activeOrder.status!=='cancelled'&&<View style={styles.tripStatusCard}><View style={styles.tripStatusHeader}><Text style={styles.tripStatusTitle}>رحلتك الحالية</Text><View style={styles.statusLive}><View style={styles.liveDot}/><Text style={styles.statusLiveText}>مباشر</Text></View></View><Text style={styles.tripStatusText}>{activeOrder.status==='pending'?'بنبحث لك عن كابتن':activeOrder.status==='accepted'?'الكابتن قبل الرحلة وفي طريقه إليك':activeOrder.status==='arrived_pickup'?'الكابتن وصل لمكان الاستلام':activeOrder.status==='picked_up'?'تم الاستلام — في الطريق إليك':'الكابتن في طريقه للتسليم'}</Text>
           {['accepted','arrived_pickup','picked_up','arrived_dropoff'].includes(activeOrder.status)&&(driverTracking?<LiveDriverMap tracking={driverTracking}/>:<View style={styles.trackingLoading}><ActivityIndicator color={ORANGE}/><Text style={styles.fieldHint}>جاري تحميل موقع الكابتن...</Text></View>)}
