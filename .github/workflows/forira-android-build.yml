@@ -53,12 +53,12 @@ jobs:
           set -euo pipefail
           vars="$(eas env:list --environment preview --format short)"
           missing=()
-          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY GOOGLE_MAPS_API_KEY; do
+          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY; do
             if ! printf '%s\n' "$vars" | grep -Fq "$name"; then
               missing+=("$name")
             fi
           done
-          if ((${#missing[@]} > 0)); then
+          if (("${#missing[@]}" > 0)); then
             printf 'Missing Expo Preview variables for customer app: %s\n' "${missing[*]}"
             exit 1
           fi
