@@ -1,10 +1,10 @@
-name: FORIRA Android APK builds
+name: FORIRA Customer Android APK
 
 on:
   workflow_dispatch:
     inputs:
       source_branch:
-        description: Branch containing the app code to build
+        description: Branch containing the customer app code to build
         required: true
         default: rebuild/uber-style-v1
         type: string
@@ -19,86 +19,50 @@ permissions:
 
 jobs:
   build-customer:
-    name: Build customer APK
+    name: Build FORIRA customer APK
     runs-on: ubuntu-latest
     steps:
-      - name: Check out FORIRA
+      - name: Check out FORIRA customer app
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.source_branch || 'rebuild/uber-style-v1' }}
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
       - name: Install EAS CLI and authenticate
         uses: expo/expo-github-action@v8
         with:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
+
       - name: Install customer dependencies
         run: npm install --no-audit --no-fund
-      - name: Diagnose customer Expo project
-        run: |
-          npx expo config --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const c=JSON.parse(s);console.log("Resolved customer slug:",c.slug);console.log("Resolved customer projectId:",c.extra?.eas?.projectId);});'
-          node -e 'fetch("https://api.expo.dev/v2/accounts/minicober/apps",{headers:{Authorization:"Bearer "+process.env.EXPO_TOKEN}}).then(r=>r.json()).then(j=>console.log("Expo account projects:",JSON.stringify(j.data?.map(p=>({id:p.id,slug:p.slug,name:p.name}))||j))).catch(e=>{console.error(e);process.exit(1)})'
-          eas project:info
-      - name: Verify customer preview environment
-        shell: bash
-        run: |
-          set -euo pipefail
-          vars="$(eas env:list --environment preview --format short)"
-          missing=()
-          for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY GOOGLE_MAPS_API_KEY; do
-            if ! printf '%s\\n' "$vars" | grep -Fq "$name"; then missing+=("$name"); fi
-          done
-          if (("${#missing[@]}" > 0)); then
-            printf 'Missing EAS preview variables for customer app: %s\\n' "${missing[*]}"
-            exit 1
-          fi
-          echo "Customer preview environment contains all required variable names."
-      - name: Build customer APK
-        run: eas build --platform android --profile preview --non-interactive --wait
 
-  build-captain:
-    name: Build captain APK
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out FORIRA
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.source_branch || 'rebuild/uber-style-v1' }}
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Install EAS CLI and authenticate
-        uses: expo/expo-github-action@v8
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
-      - name: Install captain dependencies
-        working-directory: driver-app
-        run: npm install --no-audit --no-fund
-      - name: Diagnose captain Expo project
-        working-directory: driver-app
+      - name: Link the customer app to its own Expo project
         run: |
-          npx expo config --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const c=JSON.parse(s);console.log("Resolved captain slug:",c.slug);console.log("Resolved captain projectId:",c.extra?.eas?.projectId);});'
+          npx expo config --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const c=JSON.parse(s);console.log("Customer app slug:",c.slug);console.log("Current project ID:",c.extra?.eas?.projectId);});'
+          eas init --account minicober --force --non-interactive
           eas project:info
-      - name: Verify captain preview environment
-        working-directory: driver-app
+
+      - name: Verify customer Preview environment
         shell: bash
         run: |
           set -euo pipefail
           vars="$(eas env:list --environment preview --format short)"
           missing=()
           for name in EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY GOOGLE_MAPS_API_KEY; do
-            if ! printf '%s\\n' "$vars" | grep -Fq "$name"; then missing+=("$name"); fi
+            if ! printf '%s\n' "$vars" | grep -Fq "$name"; then
+              missing+=("$name")
+            fi
           done
-          if (("${#missing[@]}" > 0)); then
-            printf 'Missing EAS preview variables for captain app: %s\\n' "${missing[*]}"
+          if ((${#missing[@]} > 0)); then
+            printf 'Missing Expo Preview variables for customer app: %s\n' "${missing[*]}"
             exit 1
           fi
-          echo "Captain preview environment contains all required variable names."
-      - name: Build captain APK
-        working-directory: driver-app
+          echo "Customer Preview environment contains all required variable names."
+
+      - name: Build FORIRA customer APK
         run: eas build --platform android --profile preview --non-interactive --wait
