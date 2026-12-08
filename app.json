@@ -12,7 +12,7 @@
       "versionCode": 10,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#102E43"
+        "backgroundColor": "#07152F"
       }
     },
     "plugins": [
@@ -26,7 +26,7 @@
         "expo-notifications",
         {
           "icon": "./assets/icon.png",
-          "color": "#FF6B4A",
+          "color": "#FF8A24",
           "defaultChannel": "forira-orders"
         }
       ],
