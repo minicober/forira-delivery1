@@ -233,7 +233,7 @@ class CaptainApi {
     }
 
     suspend fun completedOrders(token: String, uid: String): List<CaptainOrder> {
-        val fields = "select=id,pickup_address,dropoff_address,distance_km,delivery_fee,status,driver_id,created_at,package_description,payment_method"
+        val fields = "select=id,pickup_address,pickup_lat,pickup_lng,dropoff_address,dropoff_lat,dropoff_lng,distance_km,delivery_fee,status,driver_id,created_at,package_description,payment_method"
         val path = "rest/v1/delivery_orders?$fields&driver_id=eq.$uid&status=eq.delivered&order=created_at.desc&limit=50"
         val rows = JSONArray(call(path, token=token))
         return (0 until rows.length()).mapNotNull { i ->
