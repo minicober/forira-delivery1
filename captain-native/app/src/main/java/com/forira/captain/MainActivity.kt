@@ -89,6 +89,18 @@ class CaptainApi {
         return user.optString("id").takeIf { it.isNotBlank() } ?: throw IOException("تعذر تحديد حساب الكابتن")
     }
 
+    suspend fun refreshSession(refreshToken: String): JSONObject =
+        JSONObject(call("auth/v1/token?grant_type=refresh_token", "POST",
+            body = JSONObject().put("refresh_token", refreshToken)))
+
+    suspend fun validateCaptain(token: String, uid: String) {
+        val rows = JSONArray(call("rest/v1/profiles?select=role,is_active&id=eq.$uid&limit=1", token=token))
+        if (rows.length() == 0) throw IOException("الحساب غير مكتمل. تواصل مع دعم فوريرا.")
+        val account = rows.getJSONObject(0)
+        if (account.optString("role") != "driver") throw IOException("هذا الحساب ليس حساب كابتن.")
+        if (!account.optBoolean("is_active", false)) throw IOException("حساب الكابتن موقوف حاليًا. تواصل مع الإدارة.")
+    }
+
     suspend fun profile(token: String, uid: String): JSONObject? {
         val rows = JSONArray(call("rest/v1/driver_profiles?select=full_name,phone,vehicle_type,vehicle_plate,verification_status,is_available,driver_type,avatar_url&user_id=eq.$uid&limit=1", token=token))
         return if (rows.length() == 0) null else rows.getJSONObject(0)
@@ -128,6 +140,7 @@ fun ForiraCaptainApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("forira_native_session", 0) }
     var token by remember { mutableStateOf(prefs.getString("access_token", null)) }
+    var refreshToken by remember { mutableStateOf(prefs.getString("refresh_token", null)) }
     var uid by remember { mutableStateOf(prefs.getString("user_id", null)) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -144,10 +157,21 @@ fun ForiraCaptainApp() {
         scope.launch {
             busy = true; error = ""
             try {
+                api.validateCaptain(t, id)
                 profile = api.profile(t, id)
-                orders = api.orders(t, id)
-            } catch (e: Exception) { error = e.message ?: "تعذر تحميل البيانات" }
-            finally { busy = false }
+                    ?: throw IOException("ملف الكابتن غير موجود. تواصل مع دعم فوريرا.")
+                if (profile?.optString("verification_status") == "approved") {
+                    orders = api.orders(t, id)
+                } else {
+                    orders = emptyList()
+                }
+            } catch (e: Exception) {
+                error = e.message ?: "تعذر تحميل البيانات"
+                if (error.contains("JWT", ignoreCase = true) || error.contains("token", ignoreCase = true) || error.contains("expired", ignoreCase = true)) {
+                    prefs.edit().clear().apply()
+                    token = null; refreshToken = null; uid = null
+                }
+            } finally { busy = false }
         }
     }
 
@@ -180,7 +204,11 @@ fun ForiraCaptainApp() {
                                 uid = result.optJSONObject("user")?.optString("id")
                                     ?: result.optString("user_id").takeIf { it.isNotBlank() }
                                     ?: api.currentUser(token!!)
-                                prefs.edit().putString("access_token", token).putString("user_id", uid).apply()
+                                api.validateCaptain(token!!, uid!!)
+                                refreshToken = result.optString("refresh_token").takeIf { it.isNotBlank() }
+                                prefs.edit().putString("access_token", token)
+                                    .putString("refresh_token", refreshToken)
+                                    .putString("user_id", uid).apply()
                             } catch (e: Exception) { error = e.message ?: "تعذر تسجيل الدخول" }
                             finally { busy = false }
                         }
@@ -198,7 +226,15 @@ fun ForiraCaptainApp() {
                         }
                         Column(horizontalAlignment=Alignment.End) {
                             Text(profile?.optString("full_name","كابتن فوريرا") ?: "كابتن فوريرا", color=White, fontWeight=FontWeight.Bold)
-                            Text(if (profile?.optBoolean("is_available",false)==true) "متاح لاستقبال الرحلات" else "غير متاح حالياً", color=if(profile?.optBoolean("is_available",false)==true) Green else Muted, fontSize=11.sp)
+                            Text(
+                        when (profile?.optString("verification_status")) {
+                            "approved" -> if (profile?.optBoolean("is_available",false)==true) "متاح لاستقبال الرحلات" else "غير متاح حالياً"
+                            "rejected" -> "الحساب مرفوض — راجع الإدارة"
+                            else -> "الحساب قيد المراجعة"
+                        },
+                        color=if(profile?.optString("verification_status")=="approved" && profile?.optBoolean("is_available",false)==true) Green else Muted,
+                        fontSize=11.sp
+                    )
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -221,7 +257,12 @@ fun ForiraCaptainApp() {
                                     InfoTile("الحالة", if(profile?.optBoolean("is_available",false)==true) "متاح" else "متوقف", Modifier.weight(1f))
                                 }
                                 Row(Modifier.fillMaxWidth().padding(horizontal=14.dp), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                                    Button(onClick={scope.launch { busy=true; try { api.rpc(token!!,"forira_set_driver_availability",available=!(profile?.optBoolean("is_available",false)?:false)); refresh() } catch(e:Exception){error=e.message?: "تعذر تغيير الحالة"} finally{busy=false} }}, modifier=Modifier.weight(1f), colors=ButtonDefaults.buttonColors(containerColor=Orange)) {
+                                    Button(
+                                        onClick={scope.launch { busy=true; try { api.rpc(token!!,"forira_set_driver_availability",available=!(profile?.optBoolean("is_available",false)?:false)); refresh() } catch(e:Exception){error=e.message?: "تعذر تغيير الحالة"} finally{busy=false} }},
+                                        enabled=!busy && profile?.optString("verification_status")=="approved",
+                                        modifier=Modifier.weight(1f),
+                                        colors=ButtonDefaults.buttonColors(containerColor=Orange)
+                                    ) {
                                         Text(if(profile?.optBoolean("is_available",false)==true) "إيقاف استقبال الطلبات" else "ابدأ استقبال الطلبات", color=Navy)
                                     }
                                     OutlinedButton(onClick={ { refresh() } }, modifier=Modifier.weight(1f)) { Text("تحديث") }
@@ -245,9 +286,16 @@ fun ForiraCaptainApp() {
                         else -> Column(Modifier.weight(1f).padding(20.dp)) {
                             Text("حساب الكابتن", color=White, fontSize=22.sp, fontWeight=FontWeight.Bold)
                             Text(profile?.optString("phone","—") ?: "—", color=Muted)
-                            Text(profile?.optString("verification_status","—") ?: "—", color=Muted)
+                            Text(
+                                when (profile?.optString("verification_status")) {
+                                    "approved" -> "حالة التحقق: معتمد"
+                                    "rejected" -> "حالة التحقق: مرفوض — تواصل مع الإدارة"
+                                    else -> "حالة التحقق: قيد المراجعة"
+                                },
+                                color=if(profile?.optString("verification_status")=="approved") Green else Orange
+                            )
                             OutlinedButton(onClick={
-                                prefs.edit().clear().apply(); token=null; uid=null; profile=null; orders=emptyList()
+                                prefs.edit().clear().apply(); token=null; refreshToken=null; uid=null; profile=null; orders=emptyList()
                             }, modifier=Modifier.padding(top=24.dp)) { Text("تسجيل الخروج") }
                         }
                     }
