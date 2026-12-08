@@ -1,6 +1,7 @@
 package com.forira.captain
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationListener
 import android.location.LocationManager
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -213,6 +215,7 @@ fun ForiraCaptainApp() {
     var tab by remember { mutableStateOf("الرئيسية") }
     var avatarUploading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val currentBusy by rememberUpdatedState(busy)
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null && token != null && uid != null) {
             scope.launch {
@@ -270,7 +273,15 @@ fun ForiraCaptainApp() {
         }
     }
 
-    LaunchedEffect(token, uid) { if (token != null && uid != null) refresh() }
+    LaunchedEffect(token, uid) {
+        if (token != null && uid != null) {
+            refresh()
+            while (true) {
+                delay(15_000)
+                if (!currentBusy) refresh()
+            }
+        }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = Orange, secondary = Green, background = Navy, surface = Panel,
@@ -398,7 +409,17 @@ fun ForiraCaptainApp() {
                             ) {
                                 Text(if(avatarUploading) "جارٍ رفع الصورة..." else "تغيير الصورة الشخصية")
                             }
-                            Text(profile?.optString("phone","—") ?: "—", color=Muted)
+                            val captainPhone = profile?.optString("phone").orEmpty()
+                            Text(if(captainPhone.isBlank()) "—" else captainPhone, color=Muted)
+                            if (captainPhone.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + captainPhone))
+                                        context.startActivity(dialIntent)
+                                    },
+                                    modifier=Modifier.padding(top=6.dp)
+                                ) { Text("اتصال هاتفي") }
+                            }
                             Text(
                                 when (profile?.optString("verification_status")) {
                                     "approved" -> "حالة التحقق: معتمد"
