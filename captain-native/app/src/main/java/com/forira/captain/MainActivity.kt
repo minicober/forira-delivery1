@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -57,6 +58,8 @@ private val Orange = Color(0xFFFF7139)
 private val Muted = Color(0xFF9EADBC)
 private val White = Color(0xFFF7F9FC)
 private val Green = Color(0xFF20B486)
+
+data class ChatMessage(val id: String, val senderId: String, val message: String, val createdAt: String)
 
 data class CaptainOrder(
     val id: String, val pickup: String, val dropoff: String,
@@ -185,6 +188,24 @@ class CaptainApi {
         return combined
     }
 
+    suspend fun chatMessages(token: String, orderId: String): List<ChatMessage> {
+        val path = "rest/v1/order_chat_messages?select=id,sender_id,message,created_at&order_id=eq." + orderId + "&order=created_at.asc&limit=100"
+        val rows = JSONArray(call(path, token=token))
+        return (0 until rows.length()).mapNotNull { i ->
+            val row = rows.getJSONObject(i)
+            val id = row.optString("id")
+            if (id.isBlank()) null else ChatMessage(id, row.optString("sender_id"), row.optString("message"), row.optString("created_at"))
+        }
+    }
+
+    suspend fun sendChatMessage(token: String, uid: String, orderId: String, message: String) {
+        val clean = message.trim()
+        if (clean.isBlank()) return
+        if (clean.length > 1000) throw IOException("الرسالة طويلة جدًا")
+        call("rest/v1/order_chat_messages", "POST", token,
+            JSONObject().put("order_id", orderId).put("sender_id", uid).put("message", clean))
+    }
+
     suspend fun completedOrders(token: String, uid: String): List<CaptainOrder> {
         val fields = "select=id,pickup_address,dropoff_address,distance_km,delivery_fee,status,driver_id,created_at,package_description,payment_method"
         val path = "rest/v1/delivery_orders?$fields&driver_id=eq.$uid&status=eq.delivered&order=created_at.desc&limit=50"
@@ -230,6 +251,10 @@ fun ForiraCaptainApp() {
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var orders by remember { mutableStateOf(listOf<CaptainOrder>()) }
     var completedOrders by remember { mutableStateOf(listOf<CaptainOrder>()) }
+    var selectedChatOrder by remember { mutableStateOf<CaptainOrder?>(null) }
+    var chatMessages by remember { mutableStateOf(listOf<ChatMessage>()) }
+    var chatInput by remember { mutableStateOf("") }
+    var chatError by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf("الرئيسية") }
@@ -313,6 +338,25 @@ fun ForiraCaptainApp() {
                 delay(15_000)
                 if (!currentBusy) refresh()
             }
+        }
+    }
+
+    LaunchedEffect(selectedChatOrder?.id, token) {
+        val orderId = selectedChatOrder?.id
+        val activeToken = token
+        if (orderId != null && activeToken != null) {
+            while (true) {
+                try {
+                    chatMessages = api.chatMessages(activeToken, orderId)
+                    chatError = ""
+                } catch (e: Exception) {
+                    chatError = e.message ?: "تعذر تحميل المحادثة"
+                }
+                delay(3000)
+            }
+        } else {
+            chatMessages = emptyList()
+            chatInput = ""
         }
     }
 
@@ -420,7 +464,7 @@ fun ForiraCaptainApp() {
                                     scope.launch { busy=true; try { api.rpc(token!!,"forira_claim_order",order.id); refresh() } catch(e:Exception){error=e.message?: "تعذر قبول الطلب"} finally{busy=false} }
                                 }, onAdvance={status ->
                                     scope.launch { busy=true; try { api.rpc(token!!,"forira_update_order_status",order.id,nextStatus=status); refresh() } catch(e:Exception){error=e.message?: "تعذر تحديث الرحلة"} finally{busy=false} }
-                                })
+                                }, onChat={ selectedChatOrder = order })
                             }
                         }
                         "الأرباح" -> LazyColumn(Modifier.weight(1f).padding(horizontal=16.dp)) {
@@ -484,6 +528,50 @@ fun ForiraCaptainApp() {
                         }
                     }
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color=Orange)
+                }
+            }
+            if (selectedChatOrder != null) {
+                Dialog(onDismissRequest={ selectedChatOrder = null }) {
+                    Column(Modifier.fillMaxWidth().heightIn(max=560.dp).background(Panel, RoundedCornerShape(20.dp)).padding(16.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                            Text("محادثة العميل", color=White, fontSize=18.sp, fontWeight=FontWeight.Bold)
+                            TextButton(onClick={ selectedChatOrder = null }) { Text("إغلاق", color=Orange) }
+                        }
+                        Text("طلب: " + selectedChatOrder!!.id.take(8), color=Muted, fontSize=11.sp)
+                        if (chatError.isNotBlank()) Text(chatError, color=Orange, fontSize=12.sp)
+                        LazyColumn(Modifier.weight(1f, fill=false).fillMaxWidth().padding(vertical=10.dp)) {
+                            items(chatMessages) { msg ->
+                                val mine = msg.senderId == uid
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement=if(mine) Arrangement.End else Arrangement.Start) {
+                                    Column(Modifier.widthIn(max=260.dp).padding(vertical=3.dp).background(if(mine) Navy else Color(0xFF304256), RoundedCornerShape(12.dp)).padding(10.dp)) {
+                                        Text(if(mine) "أنت" else "العميل", color=Orange, fontSize=10.sp)
+                                        Text(msg.message, color=White, fontSize=14.sp)
+                                    }
+                                }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                            OutlinedTextField(chatInput, { chatInput=it }, modifier=Modifier.weight(1f), placeholder={ Text("اكتب رسالتك") }, maxLines=3)
+                            Spacer(Modifier.width(8.dp))
+                            Button(
+                                onClick={
+                                    val textToSend = chatInput
+                                    val orderId = selectedChatOrder?.id
+                                    if (orderId != null && token != null && uid != null && textToSend.isNotBlank()) {
+                                        scope.launch {
+                                            try {
+                                                api.sendChatMessage(token!!, uid!!, orderId, textToSend)
+                                                chatInput = ""
+                                                chatMessages = api.chatMessages(token!!, orderId)
+                                                chatError = ""
+                                            } catch(e: Exception) { chatError = e.message ?: "تعذر إرسال الرسالة" }
+                                        }
+                                    }
+                                },
+                                enabled=chatInput.isNotBlank()
+                            ) { Text("إرسال") }
+                        }
+                    }
                 }
             }
         }
@@ -580,7 +668,7 @@ private fun AlexandriaMap() {
 }
 
 @Composable
-private fun OrderCard(order: CaptainOrder, busy: Boolean, onAccept: () -> Unit, onAdvance: (String) -> Unit) {
+private fun OrderCard(order: CaptainOrder, busy: Boolean, onAccept: () -> Unit, onAdvance: (String) -> Unit, onChat: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(bottom=12.dp).background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
             Text(if(order.status=="pending") "طلب جديد" else "رحلة جارية", color=Orange, fontWeight=FontWeight.Bold)
@@ -609,6 +697,8 @@ private fun OrderCard(order: CaptainOrder, busy: Boolean, onAccept: () -> Unit, 
                 else -> "إنهاء الرحلة"
             }
             Button(onClick={onAdvance(next)}, enabled=!busy, colors=ButtonDefaults.buttonColors(containerColor=Green)) { Text(label, color=Navy) }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick=onChat, enabled=!busy, modifier=Modifier.fillMaxWidth()) { Text("محادثة العميل") }
         }
     }
 }
