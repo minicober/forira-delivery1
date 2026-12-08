@@ -94,12 +94,6 @@ Deno.serve(async (req: Request) => {
     const pickup_lat=pickupPoint.lat, pickup_lng=pickupPoint.lng;
     const dropoff_lat=dropoffPoint.lat, dropoff_lng=dropoffPoint.lng;
 
-    const { data: pricing, error: pricingError } = await supabase
-      .from("pricing_settings")
-      .select("base_fee, price_per_km, minimum_fee")
-      .eq("id", 1).single();
-    if (pricingError || !pricing) return json(500, { error: "Pricing settings unavailable" });
-
     // Geoapify expects latitude,longitude waypoint pairs and returns route distance in meters.
     const waypoints = `${pickup_lat},${pickup_lng}|${dropoff_lat},${dropoff_lng}`;
     const routeUrl = new URL("https://api.geoapify.com/v1/routing");
@@ -133,7 +127,8 @@ Deno.serve(async (req: Request) => {
     const pricePerKm = 5;
     const calculated = baseFare + distanceKm * pricePerKm;
     const calculatedFee = Math.ceil(calculated);
-    const quotedFee = Number(body.quoted_delivery_fee);\n    const quotedDistance = Number(body.quoted_distance_km);\n    // The customer confirms the exact quote already shown; reject stale/mismatched quotes.\n    const hasConfirmedQuote = Number.isFinite(quotedFee) && Number.isFinite(quotedDistance) && quotedFee >= Number(pricing.minimum_fee) && Math.abs(quotedDistance-distanceKm) <= 0.25;\n    const deliveryFee = hasConfirmedQuote ? Math.round(quotedFee) : calculatedFee;
+    // Always persist the server-calculated tariff; never trust a price sent by the app.
+    const deliveryFee = calculatedFee;
 
     if (body.quote_only === true) {
       return json(200, { quote: { distance_km: distanceKm, delivery_fee: deliveryFee, order_type: orderType, base_fare: baseFare, price_per_km: pricePerKm, currency: "EGP" } });
