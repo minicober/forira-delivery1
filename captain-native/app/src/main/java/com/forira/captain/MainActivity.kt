@@ -1,0 +1,302 @@
+package com.forira.captain
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+private val Navy = Color(0xFF101C2B)
+private val Panel = Color(0xFF1B2A3B)
+private val Orange = Color(0xFFFF7139)
+private val Muted = Color(0xFF9EADBC)
+private val White = Color(0xFFF7F9FC)
+private val Green = Color(0xFF20B486)
+
+data class CaptainOrder(
+    val id: String, val pickup: String, val dropoff: String,
+    val fee: String, val distance: String, val status: String
+)
+
+class CaptainApi {
+    private val http = OkHttpClient.Builder().callTimeout(25, TimeUnit.SECONDS).build()
+    private val base = BuildConfig.SUPABASE_URL.trimEnd('/')
+    private val key = BuildConfig.SUPABASE_ANON_KEY
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+
+    private suspend fun call(path: String, method: String = "GET", token: String? = null, body: JSONObject? = null): String =
+        withContext(Dispatchers.IO) {
+            val builder = Request.Builder().url("$base/$path").header("apikey", key)
+                .header("Accept", "application/json")
+            if (!token.isNullOrBlank()) builder.header("Authorization", "Bearer $token")
+            if (body != null) builder.header("Content-Type", "application/json")
+            when (method) {
+                "POST" -> builder.post((body ?: JSONObject()).toString().toRequestBody(jsonType))
+                "PATCH" -> builder.patch((body ?: JSONObject()).toString().toRequestBody(jsonType))
+                else -> builder.get()
+            }
+            http.newCall(builder.build()).execute().use { response ->
+                val text = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    val message = try { JSONObject(text).optString("message", JSONObject(text).optString("msg", text)) } catch (_: Exception) { text }
+                    throw IOException(message.ifBlank { "HTTP ${response.code}" })
+                }
+                text
+            }
+        }
+
+    suspend fun signIn(identifier: String, password: String): JSONObject {
+        if (identifier.contains("@")) {
+            return JSONObject(call("auth/v1/token?grant_type=password", "POST", body = JSONObject()
+                .put("email", identifier).put("password", password)))
+        }
+        val result = JSONObject(call("functions/v1/captain-phone-login", "POST", body = JSONObject()
+            .put("phone", identifier).put("password", password)))
+        if (!result.has("access_token")) throw IOException(result.optString("error", "رقم الموبايل أو كلمة المرور غير صحيحة"))
+        return result
+    }
+
+    suspend fun profile(token: String, uid: String): JSONObject? {
+        val rows = JSONArray(call("rest/v1/driver_profiles?select=full_name,phone,vehicle_type,vehicle_plate,verification_status,is_available,driver_type,avatar_url&user_id=eq.$uid&limit=1", token=token))
+        return if (rows.length() == 0) null else rows.getJSONObject(0)
+    }
+
+    suspend fun orders(token: String, uid: String): List<CaptainOrder> {
+        val path = "rest/v1/delivery_orders?select=id,pickup_address,dropoff_address,distance_km,delivery_fee,status,driver_id,created_at&or=(driver_id.eq.$uid,status.eq.pending)&order=created_at.desc&limit=60"
+        val rows = JSONArray(call(path, token=token))
+        return (0 until rows.length()).map { i ->
+            val o = rows.getJSONObject(i)
+            CaptainOrder(o.optString("id"), o.optString("pickup_address","غير محدد"),
+                o.optString("dropoff_address","غير محدد"), o.optString("delivery_fee","—"),
+                o.optString("distance_km","—"), o.optString("status","pending"))
+        }.filter { it.id.isNotBlank() }
+    }
+
+    suspend fun rpc(token: String, name: String, orderId: String? = null, available: Boolean? = null) {
+        val body = JSONObject()
+        if (orderId != null) body.put("p_order_id", orderId)
+        if (available != null) body.put("p_available", available)
+        call("rest/v1/rpc/$name", "POST", token, body)
+    }
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Configuration.getInstance().userAgentValue = packageName
+        setContent { ForiraCaptainApp() }
+    }
+}
+
+@Composable
+fun ForiraCaptainApp() {
+    val api = remember { CaptainApi() }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("forira_native_session", 0) }
+    var token by remember { mutableStateOf(prefs.getString("access_token", null)) }
+    var uid by remember { mutableStateOf(prefs.getString("user_id", null)) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var profile by remember { mutableStateOf<JSONObject?>(null) }
+    var orders by remember { mutableStateOf(listOf<CaptainOrder>()) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var tab by remember { mutableStateOf("الرئيسية") }
+    val scope = rememberCoroutineScope()
+
+    fun refresh() {
+        val t = token ?: return
+        val id = uid ?: return
+        scope.launch {
+            busy = true; error = ""
+            try {
+                profile = api.profile(t, id)
+                orders = api.orders(t, id)
+            } catch (e: Exception) { error = e.message ?: "تعذر تحميل البيانات" }
+            finally { busy = false }
+        }
+    }
+
+    LaunchedEffect(token, uid) { if (token != null && uid != null) refresh() }
+
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = Orange, secondary = Green, background = Navy, surface = Panel,
+        onPrimary = Navy, onBackground = White, onSurface = White
+    )) {
+        Surface(Modifier.fillMaxSize(), color = Navy) {
+            if (token == null || uid == null) {
+                Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+                    Text("FORIRA", color = Orange, fontSize = 36.sp, fontWeight = FontWeight.Black)
+                    Text("CAPTAIN", color = White, fontSize = 13.sp, letterSpacing = 4.sp)
+                    Spacer(Modifier.height(30.dp))
+                    Text("أهلاً بيك يا كابتن", color = White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text("سجّل دخولك وابدأ استقبال الرحلات", color = Muted)
+                    Spacer(Modifier.height(24.dp))
+                    OutlinedTextField(email, { email = it }, label = { Text("البريد الإلكتروني أو رقم الموبايل") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(password, { password = it }, label = { Text("كلمة المرور") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    if (error.isNotBlank()) Text(error, color = Orange, modifier = Modifier.padding(top=12.dp))
+                    Spacer(Modifier.height(18.dp))
+                    Button(onClick = {
+                        scope.launch {
+                            busy = true; error = ""
+                            try {
+                                val result = api.signIn(email.trim(), password)
+                                token = result.getString("access_token")
+                                uid = result.optJSONObject("user")?.optString("id")
+                                    ?: result.optString("user_id").takeIf { it.isNotBlank() }
+                                if (uid.isNullOrBlank()) throw IOException("لم يصل معرف الحساب من خدمة الدخول")
+                                prefs.edit().putString("access_token", token).putString("user_id", uid).apply()
+                            } catch (e: Exception) { error = e.message ?: "تعذر تسجيل الدخول" }
+                            finally { busy = false }
+                        }
+                    }, enabled = !busy && email.isNotBlank() && password.length >= 6, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor=Orange)) {
+                        Text(if (busy) "جارٍ الدخول..." else "تسجيل الدخول", color=Navy, fontWeight=FontWeight.Bold)
+                    }
+                    Text("يمكنك الدخول بالبريد أو رقم الهاتف المسجل", color=Muted, fontSize=12.sp, modifier=Modifier.padding(top=16.dp))
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal=18.dp, vertical=14.dp), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                        Column {
+                            Text("FORIRA", color=Orange, fontWeight=FontWeight.Black, fontSize=24.sp)
+                            Text("لوحة الكابتن", color=Muted, fontSize=12.sp)
+                        }
+                        Column(horizontalAlignment=Alignment.End) {
+                            Text(profile?.optString("full_name","كابتن فوريرا") ?: "كابتن فوريرا", color=White, fontWeight=FontWeight.Bold)
+                            Text(if (profile?.optBoolean("is_available",false)==true) "متاح لاستقبال الرحلات" else "غير متاح حالياً", color=if(profile?.optBoolean("is_available",false)==true) Green else Muted, fontSize=11.sp)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        listOf("الرئيسية","الطلبات","الأرباح","حسابي").forEach { label ->
+                            val selected = tab == label
+                            TextButton(onClick={tab=label}, colors=ButtonDefaults.textButtonColors(contentColor=if(selected) Orange else Muted)) {
+                                Text(label, fontWeight=if(selected) FontWeight.Bold else FontWeight.Normal)
+                            }
+                        }
+                    }
+                    if (error.isNotBlank()) Text(error, color=Orange, modifier=Modifier.padding(horizontal=18.dp))
+                    when(tab) {
+                        "الرئيسية" -> {
+                            Column(Modifier.weight(1f)) {
+                                Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal=14.dp)) {
+                                    AlexandriaMap()
+                                }
+                                Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                    InfoTile("الطلبات", orders.size.toString(), Modifier.weight(1f))
+                                    InfoTile("الحالة", if(profile?.optBoolean("is_available",false)==true) "متاح" else "متوقف", Modifier.weight(1f))
+                                }
+                                Row(Modifier.fillMaxWidth().padding(horizontal=14.dp), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                    Button(onClick={scope.launch { busy=true; try { api.rpc(token!!,"forira_set_driver_availability",available=!(profile?.optBoolean("is_available",false)?:false)); refresh() } catch(e:Exception){error=e.message?: "تعذر تغيير الحالة"} finally{busy=false} }}, modifier=Modifier.weight(1f), colors=ButtonDefaults.buttonColors(containerColor=Orange)) {
+                                        Text(if(profile?.optBoolean("is_available",false)==true) "إيقاف استقبال الطلبات" else "ابدأ استقبال الطلبات", color=Navy)
+                                    }
+                                    OutlinedButton(onClick={refresh}, modifier=Modifier.weight(1f)) { Text("تحديث") }
+                                }
+                            }
+                        }
+                        "الطلبات" -> LazyColumn(Modifier.weight(1f).padding(horizontal=14.dp)) {
+                            item { Text("الرحلات المتاحة والحالية", color=White, fontSize=19.sp, fontWeight=FontWeight.Bold, modifier=Modifier.padding(vertical=12.dp)) }
+                            items(orders) { order ->
+                                OrderCard(order, busy, onAccept={
+                                    scope.launch { busy=true; try { api.rpc(token!!,"forira_claim_order",order.id); refresh() } catch(e:Exception){error=e.message?: "تعذر قبول الطلب"} finally{busy=false} }
+                                }, onAdvance={status ->
+                                    scope.launch { busy=true; try { api.rpc(token!!,"forira_update_order_status",order.id); refresh() } catch(e:Exception){error=e.message?: "تعذر تحديث الرحلة"} finally{busy=false} }
+                                })
+                            }
+                        }
+                        "الأرباح" -> Column(Modifier.weight(1f).padding(20.dp)) {
+                            Text("الأرباح", color=White, fontSize=22.sp, fontWeight=FontWeight.Bold)
+                            Text("تفاصيل الأرباح ستظهر بعد ربط سجل المدفوعات المعتمد.", color=Muted, modifier=Modifier.padding(top=12.dp))
+                        }
+                        else -> Column(Modifier.weight(1f).padding(20.dp)) {
+                            Text("حساب الكابتن", color=White, fontSize=22.sp, fontWeight=FontWeight.Bold)
+                            Text(profile?.optString("phone","—") ?: "—", color=Muted)
+                            Text(profile?.optString("verification_status","—") ?: "—", color=Muted)
+                            OutlinedButton(onClick={
+                                prefs.edit().clear().apply(); token=null; uid=null; profile=null; orders=emptyList()
+                            }, modifier=Modifier.padding(top=24.dp)) { Text("تسجيل الخروج") }
+                        }
+                    }
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color=Orange)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoTile(title: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier.background(Panel, RoundedCornerShape(16.dp)).padding(16.dp)) {
+        Text(title, color=Muted, fontSize=12.sp); Text(value, color=White, fontSize=20.sp, fontWeight=FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun AlexandriaMap() {
+    AndroidView(factory = { ctx ->
+        MapView(ctx).apply {
+            setTileSource(TileSourceFactory.MAPNIK)
+            setMultiTouchControls(true)
+            controller.setZoom(12.5)
+            controller.setCenter(GeoPoint(31.2001,29.9187))
+        }
+    }, modifier=Modifier.fillMaxSize())
+}
+
+@Composable
+private fun OrderCard(order: CaptainOrder, busy: Boolean, onAccept: () -> Unit, onAdvance: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom=12.dp).background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
+            Text(if(order.status=="pending") "طلب جديد" else "رحلة جارية", color=Orange, fontWeight=FontWeight.Bold)
+            Text("${order.fee} ج.م", color=White, fontSize=18.sp, fontWeight=FontWeight.Black)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("من: ${order.pickup}", color=White)
+        Text("إلى: ${order.dropoff}", color=White, modifier=Modifier.padding(top=6.dp))
+        Text("المسافة: ${order.distance} كم", color=Muted, fontSize=12.sp, modifier=Modifier.padding(top=8.dp))
+        Spacer(Modifier.height(12.dp))
+        if(order.status=="pending") Button(onClick=onAccept, enabled=!busy, colors=ButtonDefaults.buttonColors(containerColor=Orange)) { Text("قبول الطلب", color=Navy) }
+        else {
+            val next = when(order.status) {
+                "accepted" -> "arrived_pickup"
+                "arrived_pickup" -> "picked_up"
+                "picked_up" -> "arrived_dropoff"
+                else -> "delivered"
+            }
+            val label = when(order.status) {
+                "accepted" -> "وصلت لنقطة الاستلام"
+                "arrived_pickup" -> "تأكيد استلام الطلب"
+                "picked_up" -> "وصلت لنقطة التسليم"
+                else -> "إنهاء الرحلة"
+            }
+            Button(onClick={onAdvance(next)}, enabled=!busy, colors=ButtonDefaults.buttonColors(containerColor=Green)) { Text(label, color=Navy) }
+        }
+    }
+}
