@@ -467,30 +467,75 @@ fun ForiraCaptainApp() {
                     }
                     if (error.isNotBlank()) Text(error, color=Orange, modifier=Modifier.padding(horizontal=18.dp))
                     when(tab) {
-                        "الرئيسية" -> {
-                            Column(Modifier.weight(1f)) {
-                                Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal=14.dp)) {
+                        "الرئيسية" -> LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+                            item {
+                                Box(Modifier.fillMaxWidth().height(245.dp).padding(horizontal=14.dp)) {
                                     AlexandriaMap(orders.firstOrNull { it.status != "pending" } ?: orders.firstOrNull())
                                 }
-                                Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                                    InfoTile("الطلبات", orders.size.toString(), Modifier.weight(1f))
-                                    InfoTile("الحالة", if(profile?.optBoolean("is_available",false)==true) "متاح" else "متوقف", Modifier.weight(1f))
+                            }
+                            item {
+                                Row(Modifier.fillMaxWidth().padding(horizontal=14.dp, vertical=10.dp), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                    InfoTile("طلبات جديدة", orders.count { it.status == "pending" }.toString(), Modifier.weight(1f))
+                                    InfoTile("رحلات جارية", orders.count { it.status != "pending" }.toString(), Modifier.weight(1f))
                                 }
+                            }
+                            item {
                                 if (profile?.optString("verification_status") == "approved") {
                                     CaptainLocationPublisher(api, token!!, uid!!)
                                 }
-                                Row(Modifier.fillMaxWidth().padding(horizontal=14.dp), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal=14.dp, vertical=8.dp), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                     Button(
                                         onClick={scope.launch { busy=true; try { api.rpc(token!!,"forira_set_driver_availability",available=!(profile?.optBoolean("is_available",false)?:false)); refresh() } catch(e:Exception){error=e.message?: "تعذر تغيير الحالة"} finally{busy=false} }},
                                         enabled=!busy && profile?.optString("verification_status")=="approved",
-                                        modifier=Modifier.weight(1f),
+                                        modifier=Modifier.weight(1f).heightIn(min=54.dp),
                                         colors=ButtonDefaults.buttonColors(containerColor=Orange)
                                     ) {
-                                        Text(if(profile?.optBoolean("is_available",false)==true) "إيقاف استقبال الطلبات" else "ابدأ استقبال الطلبات", color=Navy)
+                                        Text(if(profile?.optBoolean("is_available",false)==true) "إيقاف استقبال الطلبات" else "ابدأ استقبال الطلبات", color=Navy, fontWeight=FontWeight.Bold)
                                     }
-                                    OutlinedButton(onClick={ { refresh() } }, modifier=Modifier.weight(1f)) { Text("تحديث") }
+                                    OutlinedButton(onClick={ refresh() }, enabled=!busy, modifier=Modifier.weight(1f).heightIn(min=54.dp)) { Text("تحديث الطلبات") }
                                 }
                             }
+                            item {
+                                Row(Modifier.fillMaxWidth().padding(horizontal=16.dp, vertical=10.dp), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                                    Text("طلبات جديدة متاحة لك", color=White, fontSize=18.sp, fontWeight=FontWeight.Bold)
+                                    Text(orders.count { it.status == "pending" }.toString(), color=Orange, fontWeight=FontWeight.Black)
+                                }
+                            }
+                            if (profile?.optString("verification_status") != "approved") {
+                                item { Text("طلبات التوصيل ستظهر بعد اعتماد حسابك من الإدارة.", color=Muted, modifier=Modifier.padding(18.dp)) }
+                            } else if (profile?.optBoolean("is_available", false) != true) {
+                                item { Text("فعّل زر استقبال الطلبات حتى تظهر لك الطلبات الجديدة وتقدر تقبلها.", color=Muted, modifier=Modifier.padding(18.dp)) }
+                            } else if (orders.none { it.status == "pending" }) {
+                                item { Text("لا توجد طلبات جديدة حاليًا. سنعرض أي طلب جديد هنا تلقائيًا.", color=Muted, modifier=Modifier.padding(18.dp)) }
+                            } else {
+                                items(orders.filter { it.status == "pending" }, key={ it.id }) { order ->
+                                    OrderCard(order, busy, onAccept={
+                                        scope.launch { busy=true; try { api.rpc(token!!,"forira_claim_order",order.id); refresh() } catch(e:Exception){error=e.message?: "تعذر قبول الطلب"} finally{busy=false} }
+                                    }, onAdvance={status ->
+                                        scope.launch { busy=true; try { api.rpc(token!!,"forira_update_order_status",order.id,nextStatus=status); refresh() } catch(e:Exception){error=e.message?: "تعذر تحديث الرحلة"} finally{busy=false} }
+                                    }, onChat={ selectedChatOrder = order }, onCall={
+                                        scope.launch {
+                                            try {
+                                                val contact = api.orderContact(token!!, order.id)
+                                                val phone = contact.optString("phone")
+                                                if (phone.isBlank()) error = "رقم العميل غير متاح"
+                                                else context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone)))
+                                            } catch (e: Exception) { error = e.message ?: "تعذر جلب رقم العميل" }
+                                        }
+                                    }, onDismiss={
+                                        scope.launch {
+                                            try { api.dismissOrder(token!!, uid!!, order.id); refresh() }
+                                            catch (e: Exception) { error = e.message ?: "تعذر رفض الطلب" }
+                                        }
+                                    }, onCancel={
+                                        scope.launch {
+                                            try { api.rpc(token!!, "forira_cancel_driver_order", order.id); refresh() }
+                                            catch (e: Exception) { error = e.message ?: "تعذر إلغاء الرحلة" }
+                                        }
+                                    })
+                                }
+                            }
+                            item { Spacer(Modifier.height(18.dp)) }
                         }
                         "الطلبات" -> LazyColumn(Modifier.weight(1f).padding(horizontal=14.dp)) {
                             item { Text("الرحلات المتاحة والحالية", color=White, fontSize=19.sp, fontWeight=FontWeight.Bold, modifier=Modifier.padding(vertical=12.dp)) }
@@ -791,7 +836,7 @@ private fun AlexandriaMap(order: CaptainOrder?) {
 @Composable
 private fun OrderCard(order: CaptainOrder, busy: Boolean, onAccept: () -> Unit, onAdvance: (String) -> Unit, onChat: () -> Unit, onCall: () -> Unit, onDismiss: () -> Unit, onCancel: () -> Unit) {
     var confirmCancel by remember(order.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(bottom=12.dp).background(Panel, RoundedCornerShape(18.dp)).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal=14.dp, vertical=7.dp).background(Panel, RoundedCornerShape(20.dp)).padding(18.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
             Text(if(order.status=="pending") "طلب جديد" else "رحلة جارية", color=Orange, fontWeight=FontWeight.Bold)
             Text("${order.fee} ج.م", color=White, fontSize=18.sp, fontWeight=FontWeight.Black)
@@ -806,8 +851,8 @@ private fun OrderCard(order: CaptainOrder, busy: Boolean, onAccept: () -> Unit, 
         Spacer(Modifier.height(12.dp))
         if(order.status=="pending") {
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Button(onClick=onAccept, enabled=!busy, modifier=Modifier.weight(1f), colors=ButtonDefaults.buttonColors(containerColor=Orange)) { Text("قبول الطلب", color=Navy) }
-                OutlinedButton(onClick=onDismiss, enabled=!busy, modifier=Modifier.weight(1f)) { Text("إخفاء") }
+                Button(onClick=onAccept, enabled=!busy, modifier=Modifier.weight(1f).heightIn(min=52.dp), colors=ButtonDefaults.buttonColors(containerColor=Green)) { Text("قبول الطلب ✓", color=Navy, fontWeight=FontWeight.Black) }
+                OutlinedButton(onClick=onDismiss, enabled=!busy, modifier=Modifier.weight(1f).heightIn(min=52.dp), colors=ButtonDefaults.outlinedButtonColors(contentColor=Color(0xFFFF8A80))) { Text("رفض الطلب", fontWeight=FontWeight.Bold) }
             }
         } else {
             val next = when(order.status) {
