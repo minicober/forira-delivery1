@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#071B2D"/><stop offset="1" stop-color="#173D57"/></linearGradient>
+ <linearGradient id="orange" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FF9A32"/><stop offset="1" stop-color="#F4511E"/></linearGradient>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="18"/></filter>
+</defs>
+<rect width="1024" height="1024" rx="220" fill="url(#bg)"/>
+<circle cx="512" cy="420" r="330" fill="#FF7A24" opacity=".08"/>
+<path d="M135 685 C285 620 390 625 520 650" fill="none" stroke="#FF7A24" stroke-width="26" stroke-linecap="round" opacity=".75"/>
+<path d="M110 755 C290 680 420 690 560 710" fill="none" stroke="#FF7A24" stroke-width="13" stroke-linecap="round" opacity=".4"/>
+<!-- map pin -->
+<path d="M700 155c-110 0-198 87-198 195 0 145 198 315 198 315s198-170 198-315c0-108-89-195-198-195z" fill="url(#orange)"/>
+<circle cx="700" cy="350" r="74" fill="#FFF8F0"/>
+<!-- motorcycle wheels -->
+<circle cx="315" cy="680" r="105" fill="#07111B" stroke="#D8E2E8" stroke-width="18"/>
+<circle cx="315" cy="680" r="43" fill="#FF7A24"/>
+<circle cx="700" cy="680" r="105" fill="#07111B" stroke="#D8E2E8" stroke-width="18"/>
+<circle cx="700" cy="680" r="43" fill="#FF7A24"/>
+<!-- bike body -->
+<path d="M300 645 L390 530 Q420 492 470 505 L590 550 660 625 610 662 500 650 430 690 350 690z" fill="url(#orange)" stroke="#FFC078" stroke-width="14" stroke-linejoin="round"/>
+<path d="M445 520 Q465 430 550 420 L625 450 650 540 570 565 495 550z" fill="#101D29" stroke="#FF8A29" stroke-width="15"/>
+<path d="M480 435 Q520 350 600 365 Q652 380 650 440 L590 468 520 465z" fill="#F7F9FB"/>
+<path d="M510 430 Q550 390 610 405" fill="none" stroke="#102B3F" stroke-width="18" stroke-linecap="round"/>
+<!-- rider torso and helmet -->
+<path d="M390 520 Q370 420 430 340 L510 300 590 360 570 500 500 565z" fill="#101A27" stroke="#FF8A29" stroke-width="18" stroke-linejoin="round"/>
+<path d="M430 355 Q425 235 525 215 Q625 215 645 310 L610 390 510 405 445 380z" fill="#FF7A24" stroke="#F7F9FB" stroke-width="15"/>
+<path d="M465 295 Q535 250 610 300 L620 345 515 370 465 350z" fill="#081522"/>
+<path d="M470 425 L385 520 340 565" fill="none" stroke="#101A27" stroke-width="45" stroke-linecap="round"/>
+<path d="M575 445 L680 535" fill="none" stroke="#101A27" stroke-width="43" stroke-linecap="round"/>
+<!-- delivery pack -->
+<path d="M265 385 L390 360 425 505 285 535z" fill="url(#orange)" stroke="#FFE0B7" stroke-width="14" stroke-linejoin="round"/>
+<path d="M290 405 L382 388 398 478 308 495z" fill="#F9F5EF" opacity=".96"/>
+<path d="M338 418c-28 0-49 22-49 48 0 35 49 76 49 76s49-41 49-76c0-26-22-48-49-48z" fill="#F56A22"/>
+<circle cx="338" cy="465" r="16" fill="#FFF"/>
+<path d="M220 815 H804" stroke="#FF7A24" stroke-width="8" stroke-linecap="round"/>
+<text x="512" y="900" font-family="Arial, sans-serif" font-size="92" font-weight="900" text-anchor="middle" fill="#FFFFFF" letter-spacing="8">FORIRA</text>
+<text x="512" y="957" font-family="Arial, sans-serif" font-size="36" font-weight="700" text-anchor="middle" fill="#FF9A32">فوريرا</text>
+</svg>
