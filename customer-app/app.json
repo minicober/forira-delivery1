@@ -8,8 +8,8 @@
     "newArchEnabled": true,
     "icon": "./assets/icon.png",
     "android": {
-      "package": "com.forira.delivery",
-      "versionCode": 20,
+      "package": "com.forira.customer",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#102B3F"
