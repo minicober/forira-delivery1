@@ -47,10 +47,10 @@ jobs:
           SUPABASE_PUBLISHABLE_KEY: sb_publishable_J3mwao-2VwayHLjyXe0ong_HxuGQYGd
         run: |
           set -euo pipefail
-          : "${SUPABASE_URL:?Missing repository variable EXPO_PUBLIC_SUPABASE_URL}"
+          : "${SUPABASE_URL:?Missing Supabase project URL}"
           : "${SUPABASE_PUBLISHABLE_KEY:?Missing public Supabase publishable key}"
           printf 'EXPO_PUBLIC_SUPABASE_URL=%s\n' "$SUPABASE_URL" > .env
-          printf 'EXPO_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$SUPABASE_ANON_KEY" >> .env
+          printf 'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=%s\n' "$SUPABASE_PUBLISHABLE_KEY" >> .env
 
       - name: Install dependencies and typecheck
         working-directory: customer-app
