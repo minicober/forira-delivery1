@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
 import { WebView } from 'react-native-webview';
-import { Session } from '@supabase/supabase-js';
+import type { Session } from '@supabase/supabase-js';
 import { supabase } from './src/lib/supabase';
 
 type Point = { lat: number; lng: number };
@@ -83,6 +83,7 @@ export default function App(){
  const [suggestionBusy,setSuggestionBusy]=useState(false);
  const [locationBusy,setLocationBusy]=useState(false);
  const [details,setDetails]=useState('');
+ const [orderType,setOrderType]=useState<'package'|'passenger'>('package');
  const [quote,setQuote]=useState<Quote|null>(null);
  const [quoteBusy,setQuoteBusy]=useState(false);
  const [orderBusy,setOrderBusy]=useState(false);
@@ -191,7 +192,7 @@ export default function App(){
   if(!pickupPoint||!dropoffPoint||!pickup.trim()||!dropoff.trim())return Alert.alert('حدد العنوانين','اكتب كل عنوان واختره من الاقتراحات أو اضغط على الخريطة.');
   setQuoteBusy(true);
   try{
-   const {data,error}=await supabase.functions.invoke('create-order',{body:{pickup_address:pickup.trim(),dropoff_address:dropoff.trim(),order_type:'package',package_description:details.trim(),pickup_lat:pickupPoint.lat,pickup_lng:pickupPoint.lng,dropoff_lat:dropoffPoint.lat,dropoff_lng:dropoffPoint.lng,quote_only:true}});
+   const {data,error}=await supabase.functions.invoke('create-order',{body:{pickup_address:pickup.trim(),dropoff_address:dropoff.trim(),order_type:orderType,package_description:orderType==='passenger'?'توصيل شخص واحد':details.trim(),pickup_lat:pickupPoint.lat,pickup_lng:pickupPoint.lng,dropoff_lat:dropoffPoint.lat,dropoff_lng:dropoffPoint.lng,quote_only:true}});
    if(error)throw error;if(!data?.quote)throw new Error(data?.error||'تعذر حساب السعر.');
    setQuote(data.quote);
   }catch(e:any){setQuote(null);Alert.alert('حساب السعر',e?.message||'راجع العنوانين.');}
@@ -306,7 +307,8 @@ export default function App(){
     <View style={styles.targetRow}><Pressable onPress={()=>setMapTarget('pickup')} style={[styles.targetBtn,mapTarget==='pickup'&&styles.targetSelected]}><Text style={[styles.targetText,mapTarget==='pickup'&&styles.targetTextSelected]}>● تحديد الاستلام</Text></Pressable><Pressable onPress={()=>setMapTarget('dropoff')} style={[styles.targetBtn,mapTarget==='dropoff'&&styles.targetSelected]}><Text style={[styles.targetText,mapTarget==='dropoff'&&styles.targetTextSelected]}>◆ تحديد التسليم</Text></Pressable></View>
     <View style={styles.addressWrap}><Field label="مكان الاستلام" value={pickup} onChangeText={(v:string)=>onAddressChange('pickup',v)} placeholder="اكتب عنوان الاستلام"/>{suggestionTarget==='pickup'&&(suggestionBusy?<ActivityIndicator color={C.orange}/>:suggestions.map((s,i)=><Pressable key={i} onPress={()=>chooseSuggestion(s)} style={styles.suggestion}><Text style={styles.suggestionText}>{s.label}</Text></Pressable>))}</View>
     <View style={styles.addressWrap}><Field label="مكان التسليم" value={dropoff} onChangeText={(v:string)=>onAddressChange('dropoff',v)} placeholder="اكتب عنوان التسليم"/>{suggestionTarget==='dropoff'&&(suggestionBusy?<ActivityIndicator color={C.orange}/>:suggestions.map((s,i)=><Pressable key={i} onPress={()=>chooseSuggestion(s)} style={styles.suggestion}><Text style={styles.suggestionText}>{s.label}</Text></Pressable>))}</View>
-    <Field label="تفاصيل إضافية (اختياري)" value={details} onChangeText={setDetails} placeholder="وصف الطلب أو ملاحظات للكابتن" multiline/>
+    <Text style={[styles.fieldLabel,{marginTop:12}]}>نوع الخدمة</Text><View style={styles.targetRow}><Pressable onPress={()=>{setOrderType('package');setQuote(null);}} style={[styles.targetBtn,orderType==='package'&&styles.targetSelected]}><Text style={[styles.targetText,orderType==='package'&&styles.targetTextSelected]}>توصيل طرد</Text></Pressable><Pressable onPress={()=>{setOrderType('passenger');setQuote(null);}} style={[styles.targetBtn,orderType==='passenger'&&styles.targetSelected]}><Text style={[styles.targetText,orderType==='passenger'&&styles.targetTextSelected]}>مشوار شخص</Text></Pressable></View>
+    {orderType==='package'&&<Field label="تفاصيل إضافية (اختياري)" value={details} onChangeText={setDetails} placeholder="وصف الطلب أو ملاحظات للكابتن" multiline/>}
     <Btn title={quoteBusy?'جاري حساب المسافة والسعر…':'احسب السعر والمسافة'} onPress={getQuote} disabled={quoteBusy}/>
     {quote&&<View style={styles.quoteBox}><View><Text style={styles.quoteCaption}>السعر التقديري</Text><Text style={styles.quotePrice}>{money(quote.delivery_fee)}</Text></View><View style={{alignItems:'flex-end'}}><Text style={styles.quoteCaption}>المسافة</Text><Text style={styles.quoteDistance}>{Number(quote.distance_km).toFixed(2)} كم</Text></View></View>}
     <Text style={styles.tariff}>التعريفة: 15 جنيه بداية + 5 جنيه لكل كم • الحد الأدنى 20 جنيه</Text>
