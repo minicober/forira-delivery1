@@ -112,6 +112,13 @@ export default function App(){
  useEffect(()=>{
   if(!session||!supabase)return;
   let live=true;
+  supabase.from('delivery_orders').select('id,status,delivery_fee,distance_km,created_at,cancellation_reason,pickup_address,dropoff_address,order_type').eq('customer_id',session.user.id).in('status',['pending','accepted','arrived_pickup','picked_up','arrived_dropoff']).order('created_at',{ascending:false}).limit(1).maybeSingle().then(({data})=>{if(live&&data)setActiveOrder(data as Order);});
+  return ()=>{live=false;};
+ },[session]);
+
+ useEffect(()=>{
+  if(!session||!supabase)return;
+  let live=true;
   supabase.from('profiles').select('full_name,avatar_url').eq('id',session.user.id).maybeSingle().then(({data})=>{
    if(!live)return;setAvatar(data?.avatar_url||null);setProfileName(data?.full_name||session.user.user_metadata?.full_name||'');
   });
