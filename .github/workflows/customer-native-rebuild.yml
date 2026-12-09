@@ -58,6 +58,16 @@ jobs:
           npm install --no-audit --no-fund
           npx tsc --noEmit
 
+      - name: Commit dependency lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add customer-app/package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: lock customer app dependencies [skip ci]"
+            git push origin HEAD:customer/native-rebuild-v1
+          fi
+
       - name: Generate Android project
         working-directory: customer-app
         run: npx expo prebuild --platform android --clean --non-interactive
