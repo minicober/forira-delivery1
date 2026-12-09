@@ -5,7 +5,7 @@ A separate Expo Android customer application. This app is developed independentl
 ## Build environment
 Set these GitHub repository values:
 - Variable: `EXPO_PUBLIC_SUPABASE_URL`
-- Secret: `EXPO_PUBLIC_SUPABASE_ANON_KEY`
+- Secret: `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 
 The address suggestion and order-creation Edge Functions continue to use the server-side `GEOAPIFY_API_KEY` secret. Never put that key in the mobile app.
 
