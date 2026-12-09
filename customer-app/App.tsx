@@ -257,8 +257,9 @@ export default function App(){
 
  const cancelOrder=async()=>{
   if(!supabase||!activeOrder?.id||activeOrder.status!=='pending')return;
+  const client=supabase;
   Alert.alert('إلغاء الطلب','متأكد إنك عايز تلغي الطلب؟',[{text:'رجوع',style:'cancel'},{text:'إلغاء',style:'destructive',onPress:async()=>{
-   setBusy(true);try{const {data,error}=await supabase.rpc('forira_cancel_pending_order',{p_order_id:activeOrder.id});if(error)throw error;if(data!==true)throw new Error('الكابتن قبل الطلب بالفعل أو لا يمكن إلغاؤه الآن.');setActiveOrder({...activeOrder,status:'cancelled'});}
+   setBusy(true);try{const {data,error}=await client.rpc('forira_cancel_pending_order',{p_order_id:activeOrder.id});if(error)throw error;if(data!==true)throw new Error('الكابتن قبل الطلب بالفعل أو لا يمكن إلغاؤه الآن.');setActiveOrder({...activeOrder,status:'cancelled'});}
    catch(e:any){Alert.alert('تعذر الإلغاء',e?.message||'حاول مرة أخرى.');}finally{setBusy(false);}
   }}]);
  };
