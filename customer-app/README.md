@@ -17,3 +17,6 @@ The address suggestion and order-creation Edge Functions continue to use the ser
 - `forira_get_order_driver_location` RPC
 - `forira_rate_driver` RPC
 - `forira_set_customer_avatar` RPC
+
+
+Build pipeline: `.github/workflows/customer-native-rebuild.yml` produces the Android APK and a GitHub release for this isolated customer rebuild branch.
