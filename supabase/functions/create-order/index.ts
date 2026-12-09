@@ -138,6 +138,23 @@ Deno.serve(async (req: Request) => {
       return json(200, { quote: { distance_km: distanceKm, delivery_fee: deliveryFee, order_type: orderType, base_fare: baseFare, price_per_km: pricePerKm, currency: "EGP" } });
     }
 
+    // Reject a changed server-side calculation instead of silently creating
+    // an order at a different fare than the customer confirmed.
+    if (typeof body.expected_delivery_fee === "number" &&
+        Math.round(body.expected_delivery_fee) !== deliveryFee) {
+      return json(409, {
+        error: "تغير السعر المحسوب. أعد حساب السعر قبل تأكيد الطلب.",
+        quote: { distance_km: distanceKm, delivery_fee: deliveryFee, order_type: orderType, base_fare: baseFare, price_per_km: pricePerKm, currency: "EGP" },
+      });
+    }
+    if (typeof body.expected_distance_km === "number" &&
+        Math.round(body.expected_distance_km * 100) !== Math.round(distanceKm * 100)) {
+      return json(409, {
+        error: "تغيرت المسافة المحسوبة. أعد حساب السعر قبل تأكيد الطلب.",
+        quote: { distance_km: distanceKm, delivery_fee: deliveryFee, order_type: orderType, base_fare: baseFare, price_per_km: pricePerKm, currency: "EGP" },
+      });
+    }
+
     const { data: order, error: insertError } = await supabase
       .from("delivery_orders")
       .insert({
