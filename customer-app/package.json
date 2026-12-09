@@ -20,7 +20,8 @@
     "expo-location": "~19.0.8",
     "expo-image-picker": "~17.0.8",
     "expo-notifications": "~0.32.17",
-    "expo-constants": "~18.0.14"
+    "expo-constants": "~18.0.14",
+    "react-native-safe-area-context": "~5.6.0"
   },
   "devDependencies": {
     "@types/react": "~19.1.10",
