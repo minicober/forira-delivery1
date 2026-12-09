@@ -1,0 +1,91 @@
+name: FORIRA Customer Rebuild APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - customer/native-rebuild-v1
+    paths:
+      - 'customer-app/**'
+      - '.github/workflows/customer-native-rebuild.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-customer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout new customer app
+        uses: actions/checkout@v4
+        with:
+          ref: customer/native-rebuild-v1
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+
+      - name: Configure app environment
+        working-directory: customer-app
+        env:
+          SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          : "${SUPABASE_URL:?Missing repository variable EXPO_PUBLIC_SUPABASE_URL}"
+          : "${SUPABASE_ANON_KEY:?Missing repository secret EXPO_PUBLIC_SUPABASE_ANON_KEY}"
+          printf 'EXPO_PUBLIC_SUPABASE_URL=%s\n' "$SUPABASE_URL" > .env
+          printf 'EXPO_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$SUPABASE_ANON_KEY" >> .env
+
+      - name: Install dependencies and typecheck
+        working-directory: customer-app
+        run: |
+          npm install --no-audit --no-fund
+          npx tsc --noEmit
+
+      - name: Generate Android project
+        working-directory: customer-app
+        run: npx expo prebuild --platform android --clean --non-interactive
+
+      - name: Build release APK
+        working-directory: customer-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon clean assembleRelease
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/app-release.apk ../dist/FORIRA-Customer-New.apk
+          test -s ../dist/FORIRA-Customer-New.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FORIRA-Customer-New-APK
+          path: customer-app/dist/FORIRA-Customer-New.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish public APK release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: forira-customer-new-${{ github.run_number }}
+          name: FORIRA Customer New Build ${{ github.run_number }}
+          draft: false
+          prerelease: true
+          files: customer-app/dist/FORIRA-Customer-New.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
