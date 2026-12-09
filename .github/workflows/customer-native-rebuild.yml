@@ -58,6 +58,12 @@ jobs:
           npm install --no-audit --no-fund
           npx tsc --noEmit
 
+      - name: Render high-resolution app icon
+        working-directory: customer-app
+        run: |
+          npm install --no-save --package-lock=false sharp
+          node -e "require('sharp')('assets/icon.svg').resize(1024,1024).png().toFile('assets/icon.png')"
+
       - name: Commit dependency lockfile
         run: |
           git config user.name "github-actions[bot]"
