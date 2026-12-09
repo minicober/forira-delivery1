@@ -270,8 +270,8 @@ export default function App(){
   }
  },[session,activeOrder?.id]);
  useEffect(()=>{
-  if(!chatOpen||!activeOrder?.id||!['accepted','arrived_pickup','picked_up','arrived_dropoff'].includes(activeOrder.status))return;
-  void loadChat();const timer=setInterval(()=>void loadChat(),3000);
+  if(!activeOrder?.id||!['accepted','arrived_pickup','picked_up','arrived_dropoff'].includes(activeOrder.status))return;
+  void loadChat();const timer=setInterval(()=>void loadChat(),5000);
   return ()=>clearInterval(timer);
  },[chatOpen,activeOrder?.id,activeOrder?.status,loadChat]);
  const sendChat=async()=>{
