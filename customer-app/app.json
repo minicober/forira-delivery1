@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "FORIRA",
+    "slug": "forira-customer",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "com.forira.delivery",
+      "versionCode": 20,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#102B3F"
+      }
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "اسمح لتطبيق فوريرا بتحديد موقع الاستلام وتتبع الرحلة."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "اسمح لفوريرا باختيار صورتك الشخصية."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#FF784F",
+          "defaultChannel": "forira-orders"
+        }
+      ]
+    ],
+    "extra": {}
+  }
+}
