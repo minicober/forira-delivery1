@@ -441,8 +441,8 @@ fun ForiraCaptainApp() {
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal=18.dp, vertical=14.dp), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
                         Column {
-                            Text("FORIRA", color=Orange, fontWeight=FontWeight.Black, fontSize=24.sp)
-                            Text("لوحة الكابتن", color=Muted, fontSize=12.sp)
+                            Text("🛵  FORIRA", color=Orange, fontWeight=FontWeight.Black, fontSize=24.sp)
+                            Text("تطبيق الكابتن • الإسكندرية", color=Muted, fontSize=12.sp)
                         }
                         Column(horizontalAlignment=Alignment.End) {
                             Text(profile?.optString("full_name","كابتن فوريرا") ?: "كابتن فوريرا", color=White, fontWeight=FontWeight.Bold)
