@@ -135,7 +135,7 @@ Deno.serve(async (req: Request) => {
     const deliveryFee = Math.max(Number(pricing.minimum_fee), Math.ceil(calculated));
 
     if (body.quote_only === true) {
-      return json(200, { quote: { distance_km: distanceKm, delivery_fee: deliveryFee, order_type: orderType, base_fare: baseFare, price_per_km: pricePerKm, currency: "EGP" } });
+      return json(200, { quote: { distance_km: distanceKm, delivery_fee: deliveryFee, order_type: orderType, base_fare: baseFare, price_per_km: pricePerKm, minimum_fee: Number(pricing.minimum_fee), currency: "EGP" } });
     }
 
     // Reject a changed server-side calculation instead of silently creating
