@@ -49,7 +49,7 @@ function normalizeEgyptianPhone(raw: string) {
   return /^1[0125]\d{8}$/.test(national) ? '+20' + national : '';
 }
 const money = (n?: number) => Number.isFinite(Number(n)) ? Math.ceil(Number(n)).toLocaleString('en-US') + ' ج.م' : '—';
-const statusLabel: Record<string,string> = {pending:'بانتظار كابتن',accepted:'الكابتن قبل الطلب',arrived_pickup:'الكابتن وصل للاستلام',picked_up:'تم استلام الطلب',arrived_dropoff:'وصلنا لوجهة التسليم',completed:'مكتمل',cancelled:'ملغي'};
+const statusLabel: Record<string,string> = {pending:'بانتظار كابتن',accepted:'الكابتن قبل الطلب',arrived_pickup:'الكابتن وصل للاستلام',picked_up:'تم استلام الطلب',arrived_dropoff:'وصلنا لوجهة التسليم',delivered:'مكتمل',cancelled:'ملغي'};
 
 function Btn({title,onPress,kind='primary',disabled=false}:any){
  return <Pressable onPress={onPress} disabled={disabled} style={[styles.btn,kind==='secondary'&&styles.btnSecondary,kind==='ghost'&&styles.btnGhost,disabled&&{opacity:.5}]}>
@@ -94,6 +94,10 @@ export default function App(){
  const [rating,setRating]=useState(5);
  const [ratingSent,setRatingSent]=useState(false);
  const [profileName,setProfileName]=useState('');
+ const [chatOpen,setChatOpen]=useState(false);
+ const [chatMessages,setChatMessages]=useState<any[]>([]);
+ const [chatText,setChatText]=useState('');
+ const [chatBusy,setChatBusy]=useState(false);
  const mapRef=useRef<WebView>(null);
  const searchTimer=useRef<any>(null);
 
@@ -214,7 +218,7 @@ export default function App(){
     supabase.rpc('forira_get_order_contact',{p_order_id:activeOrder.id}),
     supabase.rpc('forira_get_order_driver_location',{p_order_id:activeOrder.id})
    ]);
-   setCaptain((contact.data||null) as Captain);
+   setCaptain(contact.data?({full_name:contact.data.name,phone:contact.data.phone,avatar_url:contact.data.photo_url,rating:contact.data.average_rating} as Captain):null);
    const raw=Array.isArray(loc.data)?loc.data[0]:loc.data;
    const lat=Number(raw?.lat??raw?.latitude),lng=Number(raw?.lng??raw?.longitude);
    if(Number.isFinite(lat)&&Number.isFinite(lng))setDriverPoint({lat,lng});
@@ -226,6 +230,23 @@ export default function App(){
   return ()=>clearInterval(timer);
  },[activeOrder?.id,refreshActive]);
 
+ const loadChat=useCallback(async()=>{
+  if(!supabase||!session||!activeOrder?.id)return;
+  const {data,error}=await supabase.from('order_chat_messages').select('id,order_id,sender_id,message,created_at').eq('order_id',activeOrder.id).order('created_at',{ascending:true}).limit(100);
+  if(!error)setChatMessages(data||[]);
+ },[session,activeOrder?.id]);
+ useEffect(()=>{
+  if(!chatOpen||!activeOrder?.id||!['accepted','arrived_pickup','picked_up','arrived_dropoff'].includes(activeOrder.status))return;
+  void loadChat();const timer=setInterval(()=>void loadChat(),3000);
+  return ()=>clearInterval(timer);
+ },[chatOpen,activeOrder?.id,activeOrder?.status,loadChat]);
+ const sendChat=async()=>{
+  const message=chatText.trim();if(!message||!supabase||!session||!activeOrder?.id||chatBusy)return;
+  setChatBusy(true);
+  try{const {error}=await supabase.from('order_chat_messages').insert({order_id:activeOrder.id,sender_id:session.user.id,message});if(error)throw error;setChatText('');await loadChat();}
+  catch(e:any){Alert.alert('تعذر إرسال الرسالة',e?.message||'حاول مرة أخرى.');}
+  finally{setChatBusy(false);}
+ };
  const loadHistory=async()=>{
   if(!supabase||!session)return;
   const {data,error}=await supabase.from('delivery_orders').select('id,status,delivery_fee,distance_km,created_at,pickup_address,dropoff_address,order_type').eq('customer_id',session.user.id).order('created_at',{ascending:false}).limit(40);
@@ -294,6 +315,7 @@ export default function App(){
    {activeOrder&&<View style={styles.activeCard}><Text style={styles.sectionTitle}>طلبك الحالي</Text><Text style={styles.orderStatus}>{statusLabel[activeOrder.status]||activeOrder.status}</Text><Text style={styles.muted}>رقم الطلب: {activeOrder.id.slice(0,8)}</Text><Text style={styles.orderPrice}>{money(activeOrder.delivery_fee)}</Text>
     {captain&&<View style={styles.captainRow}>{captain.avatar_url?<Image source={{uri:captain.avatar_url}} style={styles.captainAvatar}/>:<View style={styles.captainAvatar}><Text>🏍️</Text></View>}<View style={{flex:1}}><Text style={styles.captainName}>{captain.full_name||'كابتن فوريرا'}</Text><Text style={styles.muted}>⭐ {captain.rating??'—'} • {captain.vehicle_type||'موتوسيكل'}</Text></View>{captain.phone&&<Pressable onPress={()=>Linking.openURL('tel:'+captain.phone)} style={styles.callBtn}><Text style={{color:'white',fontWeight:'800'}}>اتصال</Text></Pressable>}</View>}
     {activeOrder.status==='pending'&&<Btn title="إلغاء الطلب" kind="secondary" onPress={cancelOrder}/>}
+    {captain&&['accepted','arrived_pickup','picked_up','arrived_dropoff'].includes(activeOrder.status)&&<><Btn title={chatOpen?'إخفاء المحادثة':'محادثة الكابتن'} kind="secondary" onPress={()=>setChatOpen(!chatOpen)}/>{chatOpen&&<View style={styles.chatBox}><Text style={styles.fieldLabel}>المحادثة مع الكابتن</Text><ScrollView style={{maxHeight:210}} nestedScrollEnabled>{chatMessages.map(m=><View key={m.id} style={[styles.chatBubble,m.sender_id===session.user.id?styles.chatMine:styles.chatTheirs]}><Text style={[styles.chatMessage,m.sender_id===session.user.id&&{color:'white'}]}>{m.message}</Text><Text style={[styles.chatTime,m.sender_id===session.user.id&&{color:'#FFE2D8'}]}>{new Date(m.created_at).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})}</Text></View>)}</ScrollView><View style={styles.chatComposer}><TextInput value={chatText} onChangeText={setChatText} placeholder="اكتب رسالتك للكابتن…" placeholderTextColor="#9AA7AF" textAlign="right" style={styles.chatInput}/><Pressable onPress={sendChat} disabled={chatBusy||!chatText.trim()} style={[styles.chatSend,(chatBusy||!chatText.trim())&&{opacity:.5}]}><Text style={{color:'white',fontWeight:'900'}}>إرسال</Text></Pressable></View></View>}</>}
     {activeOrder.status==='completed'&&!ratingSent&&<View><Text style={styles.fieldLabel}>قيّم الكابتن</Text><View style={styles.stars}>{[1,2,3,4,5].map(n=><Pressable key={n} onPress={()=>setRating(n)}><Text style={{fontSize:30,color:n<=rating?'#F5A623':'#C9D1D7'}}>★</Text></Pressable>)}</View><Btn title="إرسال التقييم" onPress={rateCaptain}/></View>}
     {activeOrder.status==='cancelled'&&activeOrder.cancellation_reason==='no_captain_timeout'&&<Text style={styles.muted}>تم إلغاء الطلب تلقائيًا لعدم قبول أي كابتن خلال 10 دقائق.</Text>}
    </View>}
@@ -313,7 +335,7 @@ const styles=StyleSheet.create({
  formCard:{margin:16,marginTop:12,backgroundColor:'white',borderRadius:21,padding:16,elevation:2},targetRow:{flexDirection:'row',gap:9,marginTop:14,marginBottom:12},targetBtn:{flex:1,borderWidth:1,borderColor:C.line,borderRadius:12,padding:11,alignItems:'center'},targetSelected:{borderColor:C.orange,backgroundColor:'#FFF4F0'},targetText:{fontSize:12,color:C.muted,fontWeight:'800'},targetTextSelected:{color:C.orange},addressWrap:{marginBottom:3},fieldWrap:{marginTop:10,marginBottom:5},fieldLabel:{fontSize:12,fontWeight:'800',color:C.ink,textAlign:'right',marginBottom:7},input:{backgroundColor:'#F5F7F8',borderWidth:1,borderColor:'#E8EDF0',borderRadius:13,paddingHorizontal:14,paddingVertical:13,color:C.ink,fontSize:14,minHeight:48},suggestion:{padding:12,borderBottomWidth:1,borderBottomColor:C.line},suggestionText:{textAlign:'right',color:C.ink,fontSize:13},
  btn:{backgroundColor:C.orange,borderRadius:14,paddingVertical:15,paddingHorizontal:16,alignItems:'center',justifyContent:'center',marginTop:13,minHeight:49},btnSecondary:{backgroundColor:'#F1F4F6',borderWidth:1,borderColor:'#E1E8EC'},btnGhost:{backgroundColor:'transparent',borderWidth:1,borderColor:C.line},btnText:{fontSize:14,fontWeight:'900',color:'white'},
  quoteBox:{marginTop:14,backgroundColor:'#F1F7F5',borderRadius:15,padding:15,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},quoteCaption:{fontSize:11,color:C.muted,textAlign:'right'},quotePrice:{fontSize:24,fontWeight:'900',color:C.green,marginTop:3},quoteDistance:{fontSize:17,fontWeight:'900',color:C.navy,marginTop:6},tariff:{fontSize:10,color:C.muted,textAlign:'center',marginTop:10},
- activeCard:{marginHorizontal:16,marginBottom:18,padding:17,backgroundColor:'white',borderRadius:20},orderStatus:{fontSize:15,fontWeight:'900',color:C.navy,textAlign:'right'},muted:{fontSize:11,color:C.muted,textAlign:'right',marginTop:5},orderPrice:{fontSize:20,fontWeight:'900',color:C.orange,textAlign:'right',marginTop:8},captainRow:{flexDirection:'row',alignItems:'center',marginTop:14,padding:12,backgroundColor:'#F6F8F9',borderRadius:15,gap:10},captainAvatar:{width:45,height:45,borderRadius:16,backgroundColor:'#E6ECEF',alignItems:'center',justifyContent:'center'},captainName:{fontWeight:'900',color:C.ink,textAlign:'right'},callBtn:{backgroundColor:C.green,paddingHorizontal:16,paddingVertical:10,borderRadius:11},stars:{flexDirection:'row',justifyContent:'flex-end',gap:7,marginTop:8},
+ activeCard:{marginHorizontal:16,marginBottom:18,padding:17,backgroundColor:'white',borderRadius:20},orderStatus:{fontSize:15,fontWeight:'900',color:C.navy,textAlign:'right'},muted:{fontSize:11,color:C.muted,textAlign:'right',marginTop:5},orderPrice:{fontSize:20,fontWeight:'900',color:C.orange,textAlign:'right',marginTop:8},captainRow:{flexDirection:'row',alignItems:'center',marginTop:14,padding:12,backgroundColor:'#F6F8F9',borderRadius:15,gap:10},captainAvatar:{width:45,height:45,borderRadius:16,backgroundColor:'#E6ECEF',alignItems:'center',justifyContent:'center'},captainName:{fontWeight:'900',color:C.ink,textAlign:'right'},callBtn:{backgroundColor:C.green,paddingHorizontal:16,paddingVertical:10,borderRadius:11},stars:{flexDirection:'row',justifyContent:'flex-end',gap:7,marginTop:8},chatBox:{marginTop:12,padding:12,backgroundColor:'#F5F7F8',borderRadius:14},chatBubble:{maxWidth:'88%',padding:10,borderRadius:13,marginVertical:4},chatMine:{alignSelf:'flex-end',backgroundColor:C.navy},chatTheirs:{alignSelf:'flex-start',backgroundColor:'white',borderWidth:1,borderColor:C.line},chatMessage:{fontSize:13,color:C.ink,textAlign:'right'},chatTime:{fontSize:9,color:C.muted,textAlign:'right',marginTop:4},chatComposer:{flexDirection:'row',alignItems:'center',gap:8,marginTop:10},chatInput:{flex:1,backgroundColor:'white',borderRadius:12,padding:11,color:C.ink},chatSend:{backgroundColor:C.orange,paddingHorizontal:14,paddingVertical:12,borderRadius:12},
  pageTitle:{fontSize:25,fontWeight:'900',color:C.navy,textAlign:'right',marginTop:10},pageSub:{fontSize:13,color:C.muted,textAlign:'right',marginTop:5,marginBottom:15},historyCard:{backgroundColor:'white',padding:16,borderRadius:17,marginTop:11},historyTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},historyAddress:{textAlign:'right',fontSize:13,color:C.ink,marginTop:8},
  profileCard:{backgroundColor:'white',borderRadius:20,padding:18,alignItems:'center',marginTop:17},avatarLarge:{width:96,height:96,borderRadius:32,backgroundColor:'#EEF2F4',alignItems:'center',justifyContent:'center',overflow:'hidden'},avatarLargeImage:{width:'100%',height:'100%'},cameraBadge:{position:'absolute',bottom:0,right:0,backgroundColor:C.orange,width:28,height:28,borderRadius:14,alignItems:'center',justifyContent:'center'},profileName:{fontSize:19,fontWeight:'900',color:C.navy,marginTop:12},
  bottomNav:{position:'absolute',bottom:0,left:0,right:0,height:76,backgroundColor:'white',borderTopWidth:1,borderTopColor:C.line,flexDirection:'row',justifyContent:'space-around',alignItems:'center',paddingBottom:7},navItem:{alignItems:'center',justifyContent:'center',flex:1},navIcon:{fontSize:24,color:'#9AA7AF'},navLabel:{fontSize:10,color:'#9AA7AF',fontWeight:'700',marginTop:2},navActive:{color:C.orange}
