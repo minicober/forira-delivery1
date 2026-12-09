@@ -202,7 +202,7 @@ export default function App(){
   if(!supabase||!quote||!pickupPoint||!dropoffPoint)return;
   setOrderBusy(true);
   try{
-   const {data,error}=await supabase.functions.invoke('create-order',{body:{pickup_address:pickup.trim(),dropoff_address:dropoff.trim(),order_type:'package',package_description:details.trim(),pickup_lat:pickupPoint.lat,pickup_lng:pickupPoint.lng,dropoff_lat:dropoffPoint.lat,dropoff_lng:dropoffPoint.lng}});
+   const {data,error}=await supabase.functions.invoke('create-order',{body:{pickup_address:pickup.trim(),dropoff_address:dropoff.trim(),order_type:orderType,package_description:orderType==='passenger'?'توصيل شخص واحد':details.trim(),pickup_lat:pickupPoint.lat,pickup_lng:pickupPoint.lng,dropoff_lat:dropoffPoint.lat,dropoff_lng:dropoffPoint.lng}});
    if(error)throw error;if(!data?.order?.id)throw new Error(data?.error||'لم يتم إنشاء الطلب.');
    setActiveOrder(data.order);setCaptain(null);setDriverPoint(null);setRatingSent(false);
    Alert.alert('تم إرسال طلبك',`السعر النهائي: ${money(data.order.delivery_fee)}`);
