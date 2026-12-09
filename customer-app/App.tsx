@@ -12,7 +12,7 @@ import { supabase } from './src/lib/supabase';
 
 type Point = { lat: number; lng: number };
 type Suggestion = { label: string; lat: number; lng: number };
-type Quote = { distance_km: number; delivery_fee: number; base_fare: number; price_per_km: number; order_type: string };
+type Quote = { distance_km: number; delivery_fee: number; base_fare: number; price_per_km: number; minimum_fee: number; order_type: string };
 type Order = { id: string; status: string; delivery_fee?: number; distance_km?: number; created_at?: string; cancellation_reason?: string; pickup_address?: string; dropoff_address?: string; order_type?: string };
 type Captain = { full_name?: string; phone?: string; avatar_url?: string; rating?: number; vehicle_type?: string } | null;
 
@@ -312,7 +312,7 @@ export default function App(){
     {orderType==='package'&&<Field label="تفاصيل إضافية (اختياري)" value={details} onChangeText={setDetails} placeholder="وصف الطلب أو ملاحظات للكابتن" multiline/>}
     <Btn title={quoteBusy?'جاري حساب المسافة والسعر…':'احسب السعر والمسافة'} onPress={getQuote} disabled={quoteBusy}/>
     {quote&&<View style={styles.quoteBox}><View><Text style={styles.quoteCaption}>السعر التقديري</Text><Text style={styles.quotePrice}>{money(quote.delivery_fee)}</Text></View><View style={{alignItems:'flex-end'}}><Text style={styles.quoteCaption}>المسافة</Text><Text style={styles.quoteDistance}>{Number(quote.distance_km).toFixed(2)} كم</Text></View></View>}
-    <Text style={styles.tariff}>التعريفة: 15 جنيه بداية + 5 جنيه لكل كم • الحد الأدنى 20 جنيه</Text>
+    <Text style={styles.tariff}>{quote?`التعريفة الحالية: بداية ${quote.base_fare} + ${quote.price_per_km} جنيه/كم • الحد الأدنى ${quote.minimum_fee} جنيه`:'احسب السعر لعرض التعريفة المعتمدة'}</Text>
     <Btn title={orderBusy?'جاري إرسال الطلب…':'أكد الطلب واطلب كابتن'} onPress={createOrder} disabled={!quote||orderBusy}/>
    </View>
    {activeOrder&&<View style={styles.activeCard}><Text style={styles.sectionTitle}>طلبك الحالي</Text><Text style={styles.orderStatus}>{statusLabel[activeOrder.status]||activeOrder.status}</Text><Text style={styles.muted}>رقم الطلب: {activeOrder.id.slice(0,8)}</Text><Text style={styles.orderPrice}>{money(activeOrder.delivery_fee)}</Text>
