@@ -836,6 +836,7 @@ private fun AlexandriaMap(order: CaptainOrder?) {
 @Composable
 private fun OrderCard(order: CaptainOrder, busy: Boolean, onAccept: () -> Unit, onAdvance: (String) -> Unit, onChat: () -> Unit, onCall: () -> Unit, onDismiss: () -> Unit, onCancel: () -> Unit) {
     var confirmCancel by remember(order.id) { mutableStateOf(false) }
+    var confirmReject by remember(order.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal=14.dp, vertical=7.dp).background(Panel, RoundedCornerShape(20.dp)).padding(18.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
             Text(if(order.status=="pending") "طلب جديد" else "رحلة جارية", color=Orange, fontWeight=FontWeight.Bold)
@@ -852,7 +853,16 @@ private fun OrderCard(order: CaptainOrder, busy: Boolean, onAccept: () -> Unit, 
         if(order.status=="pending") {
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 Button(onClick=onAccept, enabled=!busy, modifier=Modifier.weight(1f).heightIn(min=52.dp), colors=ButtonDefaults.buttonColors(containerColor=Green)) { Text("قبول الطلب ✓", color=Navy, fontWeight=FontWeight.Black) }
-                OutlinedButton(onClick=onDismiss, enabled=!busy, modifier=Modifier.weight(1f).heightIn(min=52.dp), colors=ButtonDefaults.outlinedButtonColors(contentColor=Color(0xFFFF8A80))) { Text("رفض الطلب", fontWeight=FontWeight.Bold) }
+                OutlinedButton(onClick={ confirmReject=true }, enabled=!busy, modifier=Modifier.weight(1f).heightIn(min=52.dp), colors=ButtonDefaults.outlinedButtonColors(contentColor=Color(0xFFFF8A80))) { Text("رفض الطلب", fontWeight=FontWeight.Bold) }
+            }
+            if (confirmReject) {
+                AlertDialog(
+                    onDismissRequest={ confirmReject=false },
+                    title={ Text("رفض الطلب") },
+                    text={ Text("سيتم إخفاء الطلب من قائمتك فقط، وسيظل متاحًا لباقي الكباتن. هل تريد المتابعة؟") },
+                    confirmButton={ TextButton(onClick={ confirmReject=false; onDismiss() }) { Text("تأكيد الرفض", color=Orange) } },
+                    dismissButton={ TextButton(onClick={ confirmReject=false }) { Text("رجوع") } }
+                )
             }
         } else {
             val next = when(order.status) {
