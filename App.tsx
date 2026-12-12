@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Audio } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system/legacy';
+import { decode } from 'base64-arraybuffer';
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal, Image } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { supabase, isSupabaseConfigured } from './src/lib/supabase';
 import { registerForiraPush } from './src/lib/push';
+import OrderChat from './src/components/OrderChat';
 import type { Session } from '@supabase/supabase-js';
 
 const NAVY = '#10264B';
@@ -67,7 +70,9 @@ export default function App() {
   const syncMapPins = () => `window.setPins(${pickupPoint?JSON.stringify(pickupPoint):'null'},${dropoffPoint?JSON.stringify(dropoffPoint):'null'}); true;`;
   const [details, setDetails] = useState('');
   const [orderType, setOrderType] = useState<'package'|'passenger'>('package');
+  const [paymentMethod, setPaymentMethod] = useState<'cash'|'instapay'>('cash');
   const [orderBusy, setOrderBusy] = useState(false);
+  const [receiptBusy, setReceiptBusy] = useState(false);
   const [quoteBusy, setQuoteBusy] = useState(false);
   const [quote, setQuote] = useState<{distance_km:number;delivery_fee:number;order_type:string;base_fare?:number;price_per_km?:number}|null>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
@@ -184,7 +189,7 @@ export default function App() {
     const timer = setTimeout(async () => {
       setSuggestionBusy('pickup');
       try {
-        const { data, error } = await supabase.functions.invoke('address-suggest', { body: { query } });
+        const { data, error } = await supabase!.functions.invoke('address-suggest', { body: { query } });
         if (!error) setPickupSuggestions(data?.suggestions || []);
       } catch { setPickupSuggestions([]); }
       finally { setSuggestionBusy(old => old === 'pickup' ? null : old); }
@@ -198,7 +203,7 @@ export default function App() {
     const timer = setTimeout(async () => {
       setSuggestionBusy('dropoff');
       try {
-        const { data, error } = await supabase.functions.invoke('address-suggest', { body: { query } });
+        const { data, error } = await supabase!.functions.invoke('address-suggest', { body: { query } });
         if (!error) setDropoffSuggestions(data?.suggestions || []);
       } catch { setDropoffSuggestions([]); }
       finally { setSuggestionBusy(old => old === 'dropoff' ? null : old); }
@@ -240,21 +245,21 @@ export default function App() {
     if (!session || !supabase || !activeOrder?.id) { setCaptainContact(null); return; }
     let alive = true;
     const refreshContact = async () => {
-      const { data: order } = await supabase.from('delivery_orders').select('status, cancellation_reason, created_at').eq('id', activeOrder.id).maybeSingle();
+      const { data: order } = await supabase!.from('delivery_orders').select('status, cancellation_reason, created_at, payment_method, payment_status, payment_receipt_url').eq('id', activeOrder.id).maybeSingle();
       if (!alive || !order) return;
-      setActiveOrder((old: any) => old ? { ...old, status: order.status, cancellation_reason: order.cancellation_reason, created_at: order.created_at } : old);
+      setActiveOrder((old: any) => old ? { ...old, status: order.status, cancellation_reason: order.cancellation_reason, created_at: order.created_at, payment_method: order.payment_method, payment_status: order.payment_status, payment_receipt_url: order.payment_receipt_url } : old);
       if (order.status === 'accepted' || order.status === 'arrived_pickup' || order.status === 'picked_up' || order.status === 'arrived_dropoff') {
-        const { data } = await supabase.rpc('forira_get_order_contact', { p_order_id: activeOrder.id });
+        const { data } = await supabase!.rpc('forira_get_order_contact', { p_order_id: activeOrder.id });
         if (alive) setCaptainContact(data || null);
       } else if (alive) setCaptainContact(null);
     };
     refreshContact();
     const timer = setInterval(refreshContact, 10000);
-    const channel = supabase.channel('customer-order-' + activeOrder.id)
+    const channel = supabase!.channel('customer-order-' + activeOrder.id)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'delivery_orders', filter: 'id=eq.' + activeOrder.id }, payload => {
         if (alive && payload.new?.status) setActiveOrder((old: any) => old ? { ...old, status: payload.new.status, cancellation_reason: payload.new.cancellation_reason } : old);
       }).subscribe();
-    return () => { alive = false; clearInterval(timer); void supabase.removeChannel(channel); };
+    return () => { alive = false; clearInterval(timer); void supabase!.removeChannel(channel); };
   }, [session, activeOrder?.id]);
 
   useEffect(() => {
@@ -265,7 +270,7 @@ export default function App() {
     let alive = true;
     const refreshDriverLocation = async () => {
       try {
-        const { data, error } = await supabase.rpc('forira_get_order_driver_location', { p_order_id: activeOrder.id });
+        const { data, error } = await supabase!.rpc('forira_get_order_driver_location', { p_order_id: activeOrder.id });
         if (error) throw error;
         if (alive) setDriverTracking(data || null);
       } catch (error) {
@@ -449,7 +454,7 @@ export default function App() {
       { text: 'إلغاء الرحلة', style: 'destructive', onPress: async () => {
         setCancelBusy(true);
         try {
-          const { data, error } = await supabase.rpc('forira_cancel_pending_order', { p_order_id: activeOrder.id });
+          const { data, error } = await supabase!.rpc('forira_cancel_pending_order', { p_order_id: activeOrder.id });
           if (error) throw error;
           if (data !== true) {
             Alert.alert('لم يتم الإلغاء', 'قد يكون كابتن قبل الطلب بالفعل. حدّث الحالة وحاول مرة أخرى.');
@@ -498,6 +503,30 @@ export default function App() {
     finally { setQuoteBusy(false); }
   }
 
+  async function uploadInstapayReceipt() {
+    if (!supabase || !session || !activeOrder?.id || receiptBusy) return;
+    setReceiptBusy(true);
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) throw new Error('اسمح للتطبيق بالوصول إلى الصور أولاً.');
+      const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.82, base64: true });
+      if (picked.canceled || !picked.assets?.[0]?.uri) return;
+      const asset = picked.assets[0];
+      const base64 = asset.base64;
+      if (!base64) throw new Error('تعذر قراءة صورة الإيصال.');
+      const mime = asset.mimeType === 'image/png' ? 'image/png' : asset.mimeType === 'image/webp' ? 'image/webp' : 'image/jpeg';
+      const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+      const path = activeOrder.id + '/receipt/' + session.user.id + '-' + Date.now() + '.' + ext;
+      const { error: uploadError } = await supabase.storage.from('forira-chat').upload(path, decode(base64), { contentType: mime, upsert: false });
+      if (uploadError) throw uploadError;
+      const { error } = await supabase.rpc('forira_set_instapay_receipt', { p_order_id: activeOrder.id, p_receipt_path: path });
+      if (error) throw error;
+      setActiveOrder((old: any) => old ? { ...old, payment_receipt_url: path } : old);
+      Alert.alert('تم رفع الإيصال', 'الكابتن يقدر يراجع الإيصال ويؤكد استلام التحويل.');
+    } catch (e) { Alert.alert('تعذر رفع الإيصال', e instanceof Error ? e.message : 'حاول مرة أخرى.'); }
+    finally { setReceiptBusy(false); }
+  }
+
   async function submit() {
     if (!supabase || !session) {
       Alert.alert('سجّل الدخول أولاً', 'لازم تكون مسجل دخولك عشان تبعت طلب.');
@@ -519,17 +548,18 @@ export default function App() {
           package_description: orderType === 'passenger' ? 'توصيل شخص واحد' : details.trim(),
           pickup_lat: pickupPoint.lat, pickup_lng: pickupPoint.lng,
           dropoff_lat: dropoffPoint.lat, dropoff_lng: dropoffPoint.lng,
+          payment_method: paymentMethod,
         },
       });
       if (error) throw error;
       if (!data?.order?.id) throw new Error(data?.error || 'لم يتم تأكيد إنشاء الطلب.');
       await supabase.functions.invoke('forira-notify', { body: { order_id: data.order.id, event: 'new_order' } }).catch(() => {});
       previousOrderStatus.current = data.order.status || 'pending';
-      setActiveOrder({ id: data.order.id, status: data.order.status || 'pending', order_type: orderType });
+      setActiveOrder({ id: data.order.id, status: data.order.status || 'pending', order_type: orderType, payment_method: paymentMethod, payment_receipt_url: null });
       setDriverTracking(null);
       const distance = Number(data.order.distance_km).toFixed(2);
       const fee = Number(data.order.delivery_fee).toFixed(0);
-      Alert.alert('تم إرسال طلبك بنجاح', `المسافة: ${distance} كم\nسعر التوصيل: ${fee} جنيه\nالدفع عند الاستلام نقدًا.`);
+      Alert.alert('تم إرسال طلبك بنجاح', `المسافة: ${distance} كم\nسعر التوصيل: ${fee} جنيه\nطريقة الدفع: ${paymentMethod === 'instapay' ? 'إنستا باي للكابتن' : 'نقدًا للكابتن'}.`);
       setPickup(''); setDropoff(''); setPickupPoint(null); setDropoffPoint(null); setPickupSuggestions([]); setDropoffSuggestions([]); setMapTarget('pickup'); setQuote(null); setShowMap(false);
       mapRef.current?.injectJavaScript('window.setPins(null,null); true;');
       setDetails(''); setOrderType('package');
@@ -572,6 +602,12 @@ export default function App() {
           {['accepted','arrived_pickup','picked_up','arrived_dropoff'].includes(activeOrder.status)&&(driverTracking?<LiveDriverMap tracking={driverTracking}/>:<View style={styles.trackingLoading}><ActivityIndicator color={ORANGE}/><Text style={styles.fieldHint}>جاري تحميل موقع الكابتن...</Text></View>)}
           {!!captainContact?.photo_url&&<View style={styles.captainRow}><Image source={{uri:captainContact.photo_url}} style={styles.captainPhoto}/><View style={{flex:1}}><Text style={styles.captainName}>{captainContact.name||'كابتن فوريرا'}</Text><Text style={styles.fieldHint}>⭐ {Number(captainContact.average_rating||0).toFixed(1)} • {captainContact.rating_count||0} تقييم</Text></View></View>}
           {!!captainContact?.phone&&<Text style={styles.fieldHint}>هاتف الكابتن: {captainContact.phone}</Text>}
+          {['accepted','arrived_pickup','picked_up','arrived_dropoff'].includes(activeOrder.status) && <OrderChat orderId={activeOrder.id} userId={session!.user.id} />}
+          {activeOrder.payment_method === 'instapay' && <View style={{backgroundColor:'#F0F7FF',padding:12,borderRadius:14,marginTop:10}}>
+            <Text style={styles.fieldHint}>الدفع عبر إنستا باي — حوّل للكابتن بعد مراجعة بياناته.</Text>
+            {!!captainContact?.instapay_address && <Text selectable style={{fontWeight:'900',color:NAVY,textAlign:'right',marginTop:6}}>{captainContact.instapay_address}</Text>}
+            {activeOrder.payment_receipt_url ? <Text style={{color:'#16845B',fontWeight:'900',textAlign:'right',marginTop:8}}>تم رفع صورة الإيصال ✓</Text> : <Pressable disabled={receiptBusy} onPress={uploadInstapayReceipt} style={[styles.primaryButton,{marginTop:10},receiptBusy&&styles.disabled]}><Text style={styles.primaryButtonText}>{receiptBusy?'جاري رفع الإيصال...':'📷 رفع صورة إيصال التحويل'}</Text></Pressable>}
+          </View>}
           {activeOrder.status==='pending'&&<Pressable disabled={cancelBusy} onPress={cancelPendingOrder} style={styles.cancelAction}><Text style={styles.cancelActionText}>{cancelBusy?'جاري الإلغاء...':'إلغاء الرحلة'}</Text></Pressable>}
         </View>}
         {activeOrder?.status==='delivered'&&<View style={styles.tripStatusCard}><Text style={styles.tripStatusTitle}>قيّم الكابتن</Text><View style={styles.ratingStars}>{[1,2,3,4,5].map(n=><Pressable key={n} disabled={ratingSent} onPress={()=>setDriverRating(n)}><Text style={[styles.ratingStar,{color:n<=driverRating?'#F4B928':'#CBD5E1'}]}>★</Text></Pressable>)}</View>{ratingSent?<Text style={styles.fieldHint}>تم تسجيل تقييمك، شكرًا لك.</Text>:<Pressable disabled={ratingBusy} onPress={submitDriverRating} style={styles.primaryButton}><Text style={styles.primaryButtonText}>إرسال التقييم</Text></Pressable>}</View>}
@@ -579,18 +615,18 @@ export default function App() {
           <Pressable onPress={()=>{setOrderType('package');setQuote(null);}} style={[styles.serviceOption,orderType==='package'&&styles.serviceOptionActive]}><Text style={styles.serviceEmoji}>📦</Text><Text style={[styles.serviceTitle,orderType==='package'&&styles.serviceTitleActive]}>توصيل طلبات</Text><Text style={styles.serviceCaption}>استلام وتسليم</Text></Pressable>
           <Pressable onPress={()=>{setOrderType('passenger');setQuote(null);}} style={[styles.serviceOption,orderType==='passenger'&&styles.serviceOptionActive]}><Text style={styles.serviceEmoji}>🛵</Text><Text style={[styles.serviceTitle,orderType==='passenger'&&styles.serviceTitleActive]}>مشوار أفراد</Text><Text style={styles.serviceCaption}>مشوار مع كابتن</Text></Pressable>
         </View>
-                  {!!instapayAddress&&<View style={{backgroundColor:'#E7F8F5',borderRadius:12,padding:10,marginTop:10}}><Text style={styles.fieldHint}>تقدر تدفع كاش للكابتن، أو تحول إنستا باى على:</Text><Text selectable style={{fontSize:14,fontWeight:'900',color:'#0A615D',textAlign:'right',marginTop:4}}>{instapayAddress}</Text></View>}
         <Text style={styles.sectionLabel}>تفاصيل المشوار</Text><View style={styles.routeFields}><View style={styles.routeRail}><View style={styles.pickupDot}/><View style={styles.routeDash}/><View style={styles.dropoffDot}/></View><View style={styles.routeInputs}>
           <View style={styles.addressPanel}><View style={styles.addressPanelTop}><Text style={styles.addressLabel}>مكان الاستلام</Text><Text style={styles.autoBadge}>تحديد تلقائي</Text></View><Text style={styles.addressValue}>{pickup||'جاري تحديد موقعك...'}</Text><Pressable onPress={useCurrentLocation} disabled={locationBusy} style={styles.locationLink}><Text style={styles.locationLinkText}>{locationBusy?'جاري تحديد موقعك...':'◎ تحديث موقعي الحالي'}</Text></Pressable></View>
           <View style={styles.addressPanel}><Text style={styles.addressLabel}>مكان التسليم</Text><TextInput value={dropoff} onFocus={()=>{setActiveAddressField('dropoff');setMapTarget('dropoff');}} onChangeText={v=>{setDropoff(v);setDropoffPoint(null);setQuote(null);}} placeholder="اكتب العنوان أو حدده من الخريطة" placeholderTextColor="#94A3B8" style={styles.destinationInput} textAlign="right"/>{activeAddressField==='dropoff'&&dropoff.length>=3&&dropoffSuggestions.length>0&&<View style={styles.suggestionList}>{dropoffSuggestions.map((item,i)=><Pressable key={'d'+i} onPress={()=>chooseAddress('dropoff',item)} style={styles.suggestionItem}><Text style={styles.suggestionPin}>●</Text><Text style={styles.suggestionText}>{item.label}</Text></Pressable>)}</View>}{suggestionBusy==='dropoff'&&<Text style={styles.fieldHint}>جاري البحث عن العنوان...</Text>}{!!dropoffPoint&&<Text style={styles.selectedAddress}>✓ تم تحديد مكان التسليم</Text>}</View>
         </View></View>
         <View style={styles.mapSelectRow}><Pressable onPress={()=>{setMapTarget('pickup');setActiveAddressField(null);}} style={[styles.mapSelectButton,mapTarget==='pickup'&&styles.mapSelectActive]}><Text style={[styles.mapSelectText,mapTarget==='pickup'&&styles.mapSelectTextActive]}>📍 تعديل الاستلام على الخريطة</Text></Pressable><Pressable onPress={()=>{setMapTarget('dropoff');setActiveAddressField(null);}} style={[styles.mapSelectButton,mapTarget==='dropoff'&&styles.mapSelectActive]}><Text style={[styles.mapSelectText,mapTarget==='dropoff'&&styles.mapSelectTextActive]}>🏁 تحديد التسليم</Text></Pressable></View>
         {orderType==='package'&&<><Text style={styles.sectionLabel}>تفاصيل الطلب <Text style={styles.optionalText}>(اختياري)</Text></Text><TextInput value={details} onChangeText={setDetails} placeholder="أي تعليمات للكابتن" placeholderTextColor="#94A3B8" style={[styles.destinationInput,styles.detailsInput]} multiline textAlign="right"/></>}
-        {orderType==='passenger'&&<View style={styles.fareInfoCard}><Text style={styles.fareInfoTitle}>تعريفة مشاوير الأفراد</Text><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>15 جنيه</Text><Text style={styles.fareInfoLabel}>فتح العداد</Text></View><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>5 جنيه</Text><Text style={styles.fareInfoLabel}>سعر الكيلومتر</Text></View></View>}
+        <Text style={styles.sectionLabel}>طريقة الدفع</Text><View style={styles.serviceRow}><Pressable onPress={()=>setPaymentMethod('cash')} style={[styles.serviceOption,paymentMethod==='cash'&&styles.serviceOptionActive]}><Text style={styles.serviceEmoji}>💵</Text><Text style={[styles.serviceTitle,paymentMethod==='cash'&&styles.serviceTitleActive]}>نقدًا للكابتن</Text></Pressable><Pressable onPress={()=>setPaymentMethod('instapay')} style={[styles.serviceOption,paymentMethod==='instapay'&&styles.serviceOptionActive]}><Text style={styles.serviceEmoji}>📲</Text><Text style={[styles.serviceTitle,paymentMethod==='instapay'&&styles.serviceTitleActive]}>إنستا باي للكابتن</Text></Pressable></View>
+                <View style={styles.fareInfoCard}><Text style={styles.fareInfoTitle}>التعريفة الموحدة للطرود ومشاوير الأفراد</Text><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>15 جنيه</Text><Text style={styles.fareInfoLabel}>فتح العداد</Text></View><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>5 جنيه</Text><Text style={styles.fareInfoLabel}>سعر الكيلومتر</Text></View><Text style={styles.fareInfoHint}>الحد الأدنى للرحلة 20 جنيه — نفس السعر لكل أنواع الطلبات.</Text></View>
         <View style={styles.fareSummary}><View><Text style={styles.fareSummaryCaption}>السعر التقديري حسب الطريق</Text><Text style={styles.fareSummaryPrice}>{quote&&quote.order_type===orderType?Number(quote.delivery_fee).toFixed(0)+' جنيه':'احسب السعر أولاً'}</Text>{quote&&quote.order_type===orderType&&<Text style={styles.fieldHint}>المسافة: {Number(quote.distance_km).toFixed(2)} كم</Text>}</View><Text style={styles.fareSummaryIcon}>ج.م</Text></View>
         <Pressable disabled={quoteBusy||orderBusy} onPress={calculateQuote} style={[styles.secondaryButton,(quoteBusy||orderBusy)&&styles.disabled]}><Text style={styles.secondaryButtonText}>{quoteBusy?'جاري حساب المسافة والسعر...':'احسب السعر والمسافة'}</Text></Pressable>
         <Pressable disabled={orderBusy||!quote||quote.order_type!==orderType} onPress={submit} style={[styles.primaryButton,(orderBusy||!quote||quote.order_type!==orderType)&&styles.disabled]}><Text style={styles.primaryButtonText}>{orderBusy?'جاري تأكيد الطلب...':orderType==='passenger'?'أكد واطلب مشوارك':'أكد واطلب التوصيل'}</Text></Pressable>
-        <Text style={styles.sheetFootnote}>الدفع نقدًا • السعر والمسافة حسب مسار الطريق</Text>
+        <Text style={styles.sheetFootnote}>الدفع نقدًا أو تحويل إنستا باي للكابتن • السعر حسب مسار الطريق</Text>
       </ScrollView></View>
     </View>}
   </SafeAreaView>;

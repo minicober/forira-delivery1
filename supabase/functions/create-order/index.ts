@@ -73,6 +73,7 @@ Deno.serve(async (req: Request) => {
     const dropoffAddress = typeof body.dropoff_address === "string" ? body.dropoff_address.trim() : "";
     const packageDescription = typeof body.package_description === "string" ? body.package_description.trim() : "";
     const orderType = body.order_type === "passenger" ? "passenger" : "package";
+    const paymentMethod = body.payment_method === "instapay" ? "instapay" : "cash";
     if (!pickupAddress || pickupAddress.length > 500 || !dropoffAddress || dropoffAddress.length > 500) {
       return json(400, { error: "اكتب عنوان الاستلام والتسليم بالتفصيل" });
     }
@@ -127,12 +128,13 @@ Deno.serve(async (req: Request) => {
     }
 
     const distanceKm = Math.round((meters / 1000) * 100) / 100;
-    // Passenger meter tariff: 15 EGP flag-fall + 5 EGP per routed kilometer.
-    // Package delivery continues to use the existing database pricing settings.
-    const baseFare = orderType === "passenger" ? 15 : Number(pricing.base_fee);
-    const pricePerKm = orderType === "passenger" ? 5 : Number(pricing.price_per_km);
+    // Unified FORIRA tariff for BOTH parcel and passenger orders.
+    // Keep the public fare fixed: 15 EGP start + 5 EGP per routed km, minimum 20 EGP.
+    const baseFare = 15;
+    const pricePerKm = 5;
+    const minimumFee = 20;
     const calculated = baseFare + distanceKm * pricePerKm;
-    const deliveryFee = Math.max(Number(pricing.minimum_fee), Math.ceil(calculated));
+    const deliveryFee = Math.max(minimumFee, Math.ceil(calculated));
 
     if (body.quote_only === true) {
       return json(200, { quote: { distance_km: distanceKm, delivery_fee: deliveryFee, order_type: orderType, base_fare: baseFare, price_per_km: pricePerKm, currency: "EGP" } });
@@ -153,7 +155,7 @@ Deno.serve(async (req: Request) => {
         package_description: packageDescription,
         distance_km: distanceKm,
         delivery_fee: deliveryFee,
-        payment_method: "cash",
+        payment_method: paymentMethod,
         payment_status: "unpaid",
         status: "pending",
       })

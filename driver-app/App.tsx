@@ -10,6 +10,7 @@ import { StatusBar } from 'expo-status-bar';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './src/lib/supabase';
 import { registerForiraPush } from './src/lib/push';
+import OrderChat from './src/components/OrderChat';
 
 const NAVY = '#142B3B';
 const ORANGE = '#FF6B4A';
@@ -77,6 +78,9 @@ export default function App() {
   const [nationalId, setNationalId] = useState('');
   const [plate, setPlate] = useState('');
   const [driverType, setDriverType] = useState('independent');
+  const [vehicleType, setVehicleType] = useState<'motorcycle'|'car'>('motorcycle');
+  const [instapay, setInstapay] = useState('');
+  const [instapaySaved, setInstapaySaved] = useState('');
   const [profile, setProfile] = useState<any>(null);
   const [currentCoords, setCurrentCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [ratingSummary, setRatingSummary] = useState({ average: 0, count: 0 });
@@ -92,14 +96,47 @@ export default function App() {
     soundBusy.current = true;
     try {
       const { sound } = await Audio.Sound.createAsync(require('./assets/new-order.wav'), { shouldPlay: true, volume: 1.0 });
-        const [instapay, setInstapay] = useState('');
-  const [instapaySaved, setInstapaySaved] = useState('');
+      sound.setOnPlaybackStatusUpdate(status => {
+        if (status.isLoaded && status.didJustFinish) {
+          sound.unloadAsync().catch(() => {});
+          soundBusy.current = false;
+        }
+      });
+    } catch { soundBusy.current = false; }
+  }
 
   useEffect(() => {
     if (!supabase || !session) return;
     supabase.from('driver_profiles').select('instapay_address').eq('user_id', session.user.id).maybeSingle()
       .then(({ data }) => { const v = data?.instapay_address || ''; setInstapay(v); setInstapaySaved(v); });
   }, [session]);
+
+  async function openInstapayReceipt(order: any) {
+    if (!supabase || !order.payment_receipt_url) return;
+    try {
+      const { data, error } = await supabase.storage.from('forira-chat').createSignedUrl(order.payment_receipt_url, 300);
+      if (error) throw error;
+      if (!data?.signedUrl) throw new Error('تعذر إنشاء رابط عرض الإيصال.');
+      await Linking.openURL(data.signedUrl);
+    } catch (e) { Alert.alert('تعذر فتح الإيصال', e instanceof Error ? e.message : 'حاول مرة أخرى.'); }
+  }
+
+  async function confirmInstapayReceived(orderId: string) {
+    if (!supabase || busy) return;
+    Alert.alert('تأكيد استلام التحويل', 'هل تأكدت من وصول مبلغ الرحلة إلى حسابك على إنستا باي؟', [
+      { text: 'رجوع', style: 'cancel' },
+      { text: 'نعم، وصل المبلغ', onPress: async () => {
+        setBusy(true);
+        try {
+          const { error } = await supabase!.rpc('forira_confirm_instapay_received', { p_order_id: orderId });
+          if (error) throw error;
+          Alert.alert('تم التأكيد', 'تم تسجيل استلام قيمة الرحلة.');
+          await loadAssignedOrders();
+        } catch (e) { Alert.alert('تعذر تأكيد الدفع', e instanceof Error ? e.message : 'حاول مرة أخرى.'); }
+        finally { setBusy(false); }
+      }}
+    ]);
+  }
 
   async function saveInstapay() {
     if (!supabase || busy) return;
@@ -108,17 +145,9 @@ export default function App() {
       const { data, error } = await supabase.rpc('forira_set_instapay_address', { p_address: instapay });
       if (error) throw error;
       setInstapay(data || ''); setInstapaySaved(data || '');
-      Alert.alert('تم الحفظ', data ? 'عنوان إنستا باى اتحفظ، وهيظهر للعميل بعد ما تقبل طلبه.' : 'تم مسح عنوان إنستا باى.');
+      Alert.alert('تم الحفظ', data ? 'عنوان إنستا باى اتحفظ، وهيظهر للعميل بعد قبول الطلب.' : 'تم مسح عنوان إنستا باى.');
     } catch (e) { Alert.alert('تعذر الحفظ', e instanceof Error ? e.message : 'حاول مرة أخرى.'); }
     finally { setBusy(false); }
-  }
-      sound.setOnPlaybackStatusUpdate(status => {
-        if (status.isLoaded && status.didJustFinish) {
-          sound.unloadAsync().catch(() => {});
-          soundBusy.current = false;
-        }
-      });
-    } catch { soundBusy.current = false; }
   }
 
   useEffect(() => {
@@ -149,11 +178,11 @@ export default function App() {
     try {
       const [{ data: assigned, error: assignedError }, { data: available, error: availableError }] = await Promise.all([
         supabase.from('delivery_orders')
-          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, created_at')
+          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, created_at, payment_method, payment_status, payment_receipt_url')
           .eq('driver_id', session.user.id).in('status', ['accepted', 'arrived_pickup', 'picked_up', 'arrived_dropoff'])
           .order('created_at', { ascending: false }),
         supabase.from('delivery_orders')
-          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, created_at')
+          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, created_at, payment_method, payment_status, payment_receipt_url')
           .eq('status', 'pending').is('driver_id', null)
           .gte('created_at', new Date(Date.now() - 5 * 60 * 1000).toISOString())
           .order('created_at', { ascending: true })
@@ -342,7 +371,7 @@ export default function App() {
     try {
       const { error } = await supabase.from('driver_profiles').insert({
         user_id: session.user.id, full_name: name.trim(), phone: phone.trim(),
-        national_id: nationalId.trim(), vehicle_type: 'motorcycle', vehicle_plate: plate.trim() || null,
+        national_id: nationalId.trim(), vehicle_type: vehicleType, vehicle_plate: plate.trim() || null,
         driver_type: driverType, verification_status: 'pending', is_available: false
       });
       if (error) throw error;
@@ -447,7 +476,7 @@ export default function App() {
       <View style={s.brandRow}><View><Text style={s.brand}>FORIRA</Text><Text style={s.tag}>تطبيق الكابتن</Text></View><Text style={s.logo}>🛵</Text></View>
       <Text style={s.heroTitle}>مشوارك يبدأ من هنا</Text>
       <Text style={s.heroSub}>خليك مع فوريرا… ووصّل طلبات الإسكندرية بكل سهولة</Text>
-      <View style={s.pill}><Text style={s.pillText}>📍 الإسكندرية • كاش</Text></View>
+      <View style={s.pill}><Text style={s.pillText}>📍 الإسكندرية • توصيل ومشاوير</Text></View>
     </View>
 
     {!session ? <View style={s.card}>
@@ -458,12 +487,12 @@ export default function App() {
       {!signup && <Pressable disabled={busy} onPress={forgotPassword} style={s.link}><Text style={s.linkText}>نسيت كلمة المرور؟</Text></Pressable>}
       <Pressable onPress={()=>setSignup(!signup)} style={s.link}><Text style={s.linkText}>{signup?'عندي حساب بالفعل — دخول':'كابتن جديد؟ أنشئ حسابك'}</Text></Pressable>
     </View> : !profile ? <View style={s.card}>
-      <Text style={s.eyebrow}>خطوة واحدة قبل المراجعة</Text><Text style={s.heading}>بيانات الكابتن والموتوسيكل</Text>
+      <Text style={s.eyebrow}>خطوة واحدة قبل المراجعة</Text><Text style={s.heading}>بيانات الكابتن والمركبة</Text>
       <Text style={s.label}>الاسم بالكامل</Text><TextInput value={name} onChangeText={setName} placeholder="اسمك كما بالبطاقة" placeholderTextColor="#98A5AC" style={s.input}/>
       <Text style={s.label}>رقم الهاتف</Text><TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="01xxxxxxxxx" placeholderTextColor="#98A5AC" style={s.input}/>
       <Text style={s.label}>الرقم القومي</Text><TextInput value={nationalId} onChangeText={setNationalId} keyboardType="number-pad" placeholder="14 رقم" placeholderTextColor="#98A5AC" style={s.input}/>
       <Text style={s.label}>نوع الكابتن</Text><View style={s.choices}><Pressable onPress={()=>setDriverType('independent')} style={[s.choice,driverType==='independent'&&s.selected]}><Text style={s.choiceText}>مستقل</Text></Pressable><Pressable onPress={()=>setDriverType('company')} style={[s.choice,driverType==='company'&&s.selected]}><Text style={s.choiceText}>تابع للشركة</Text></Pressable></View>
-      <Text style={s.label}>نوع المركبة</Text><View style={[s.input,{backgroundColor:'#FFF3EA',borderColor:'#FFD2B5'}]}><Text style={{color:NAVY,fontWeight:'900',textAlign:'right'}}>🛵 موتوسيكل فقط</Text></View>
+      <Text style={s.label}>نوع المركبة</Text><View style={s.choices}><Pressable onPress={()=>setVehicleType('motorcycle')} style={[s.choice,vehicleType==='motorcycle'&&s.selected]}><Text style={s.choiceText}>🏍️ موتوسيكل</Text></Pressable><Pressable onPress={()=>setVehicleType('car')} style={[s.choice,vehicleType==='car'&&s.selected]}><Text style={s.choiceText}>🚗 سيارة</Text></Pressable></View>
       <Text style={s.label}>رقم اللوحة (اختياري)</Text><TextInput value={plate} onChangeText={setPlate} placeholder="رقم المركبة" placeholderTextColor="#98A5AC" style={s.input}/>
       <Pressable disabled={busy} onPress={saveDriver} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{busy?'جاري الحفظ…':'إرسال للمراجعة'}</Text></Pressable>
       <Text style={s.note}>بياناتك للمراجعة فقط. لن تستقبل طلبات قبل اعتماد الإدارة.</Text>
@@ -499,13 +528,17 @@ export default function App() {
           <Text style={s.orderStatus}>{order.order_type === 'passenger' ? (order.status === 'picked_up' || order.status === 'arrived_dropoff' ? 'الراكب مع الكابتن الآن' : order.status === 'arrived_pickup' ? 'وصلت إلى الراكب' : 'تم إسناد مشوار راكب إليك') : (order.status === 'picked_up' || order.status === 'arrived_dropoff' ? 'تم استلام الشحنة' : order.status === 'arrived_pickup' ? 'وصلت إلى مكان الاستلام' : 'تم إسناد الطلب إليك')}</Text>
           <Text style={s.orderLine}>من: {order.pickup_address}</Text><Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
           {!!orderContacts[order.id]?.photo_url && <View style={{flexDirection:'row',alignItems:'center',gap:10,marginVertical:6}}><Image source={{uri:orderContacts[order.id].photo_url}} style={{width:48,height:48,borderRadius:24}} /><Text style={s.orderLine}>{orderContacts[order.id].name || 'العميل'}</Text></View>}{!!orderContacts[order.id]?.phone && <Text style={s.orderLine}>هاتف العميل: {orderContacts[order.id].phone}</Text>}
-          <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
+          <OrderChat orderId={order.id} userId={session!.user.id} client={supabase} />
+          <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • {order.payment_method === 'instapay' ? 'إنستا باي' : 'كاش'}</Text>
+          {order.payment_method === 'instapay' && !!order.payment_receipt_url && <Pressable onPress={()=>openInstapayReceipt(order)} style={[s.outline,{marginTop:8}]}><Text style={s.outlineText}>عرض إيصال التحويل</Text></Pressable>}
+          {order.payment_method === 'instapay' && order.payment_status !== 'paid' && <Pressable disabled={busy||!order.payment_receipt_url} onPress={()=>confirmInstapayReceived(order.id)} style={[s.button,busy&&s.dim,{backgroundColor:'#16845B',marginTop:8}]}><Text style={s.buttonText}>تأكيد استلام تحويل إنستا باي</Text></Pressable>}
+          {order.payment_method === 'instapay' && order.payment_status === 'paid' && <Text style={{color:'#16845B',fontWeight:'900',textAlign:'right',marginVertical:8}}>تم تأكيد استلام التحويل ✓</Text>}
           <OrderMap order={order} currentCoords={currentCoords} />
           {(order.status === 'accepted' || order.status === 'arrived_pickup') && <Pressable disabled={busy} onPress={()=>cancelAssignedOrder(order.id)} style={[s.outline,busy&&s.dim]}><Text style={{color:'#B42318',fontWeight:'900'}}>إلغاء الرحلة</Text></Pressable>}{order.status === 'accepted' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_pickup')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة الاستلام</Text></Pressable> : order.status === 'arrived_pickup' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'picked_up')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{order.order_type === 'passenger' ? 'تأكيد ركوب العميل' : 'تأكيد استلام الطلب'}</Text></Pressable> : order.status === 'picked_up' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_dropoff')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة التسليم</Text></Pressable> : <Pressable disabled={busy} onPress={()=>Alert.alert('إنهاء الرحلة', 'هل وصلت وسلمت الطلب أو أنهيت مشوار الراكب بالفعل؟', [{text:'رجوع',style:'cancel'},{text:'نعم، إنهاء الرحلة',style:'destructive',onPress:()=>advanceOrder(order.id,'delivered')}])} style={[s.button,busy&&s.dim,{backgroundColor:'#16845B'}]}><Text style={s.buttonText}>إنهاء الرحلة ✓</Text></Pressable>}
         </View>)}
       </View>
       <View style={s.toolsTitle}><Text style={s.toolsTitleText}>بيانات الكابتن</Text></View>
-      <View style={s.infoCard}><Text style={s.infoText}>نوع الحساب: {profile.driver_type==='company'?'تابع للشركة':'كابتن مستقل'}</Text><Text style={s.infoText}>المركبة: موتوسيكل 🛵</Text><Text style={s.infoText}>رقم اللوحة: {profile.vehicle_plate || 'غير مسجل'}</Text></View>
+      <View style={s.infoCard}><Text style={s.infoText}>نوع الحساب: {profile.driver_type==='company'?'تابع للشركة':'كابتن مستقل'}</Text><Text style={s.infoText}>المركبة: {profile.vehicle_type==='car'?'سيارة 🚗':'موتوسيكل 🏍️'}</Text><Text style={s.infoText}>رقم اللوحة: {profile.vehicle_plate || 'غير مسجل'}</Text></View>
       <View style={s.nextCard}>
         <Text style={s.nextTitle}>عنوان إنستا باى</Text>
         <Text style={s.nextText}>اكتب عنوان إنستا باى بتاعك، وهيظهر للعميل بعد ما تقبل طلبه لو حب يدفع بالتحويل.</Text>
