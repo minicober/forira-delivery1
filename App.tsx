@@ -244,9 +244,9 @@ export default function App() {
     if (!session || !supabase || !activeOrder?.id) { setCaptainContact(null); return; }
     let alive = true;
     const refreshContact = async () => {
-      const { data: order } = await supabase.from('delivery_orders').select('status, cancellation_reason, created_at').eq('id', activeOrder.id).maybeSingle();
+      const { data: order } = await supabase.from('delivery_orders').select('status, cancellation_reason, created_at, payment_method, payment_status, payment_receipt_url').eq('id', activeOrder.id).maybeSingle();
       if (!alive || !order) return;
-      setActiveOrder((old: any) => old ? { ...old, status: order.status, cancellation_reason: order.cancellation_reason, created_at: order.created_at } : old);
+      setActiveOrder((old: any) => old ? { ...old, status: order.status, cancellation_reason: order.cancellation_reason, created_at: order.created_at, payment_method: order.payment_method, payment_status: order.payment_status, payment_receipt_url: order.payment_receipt_url } : old);
       if (order.status === 'accepted' || order.status === 'arrived_pickup' || order.status === 'picked_up' || order.status === 'arrived_dropoff') {
         const { data } = await supabase.rpc('forira_get_order_contact', { p_order_id: activeOrder.id });
         if (alive) setCaptainContact(data || null);
