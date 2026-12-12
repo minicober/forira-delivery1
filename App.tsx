@@ -67,6 +67,7 @@ export default function App() {
   const syncMapPins = () => `window.setPins(${pickupPoint?JSON.stringify(pickupPoint):'null'},${dropoffPoint?JSON.stringify(dropoffPoint):'null'}); true;`;
   const [details, setDetails] = useState('');
   const [orderType, setOrderType] = useState<'package'|'passenger'>('package');
+  const [paymentMethod, setPaymentMethod] = useState<'cash'|'instapay'>('cash');
   const [orderBusy, setOrderBusy] = useState(false);
   const [quoteBusy, setQuoteBusy] = useState(false);
   const [quote, setQuote] = useState<{distance_km:number;delivery_fee:number;order_type:string;base_fare?:number;price_per_km?:number}|null>(null);
@@ -519,6 +520,7 @@ export default function App() {
           package_description: orderType === 'passenger' ? 'توصيل شخص واحد' : details.trim(),
           pickup_lat: pickupPoint.lat, pickup_lng: pickupPoint.lng,
           dropoff_lat: dropoffPoint.lat, dropoff_lng: dropoffPoint.lng,
+          payment_method: paymentMethod,
         },
       });
       if (error) throw error;
@@ -586,7 +588,8 @@ export default function App() {
         </View></View>
         <View style={styles.mapSelectRow}><Pressable onPress={()=>{setMapTarget('pickup');setActiveAddressField(null);}} style={[styles.mapSelectButton,mapTarget==='pickup'&&styles.mapSelectActive]}><Text style={[styles.mapSelectText,mapTarget==='pickup'&&styles.mapSelectTextActive]}>📍 تعديل الاستلام على الخريطة</Text></Pressable><Pressable onPress={()=>{setMapTarget('dropoff');setActiveAddressField(null);}} style={[styles.mapSelectButton,mapTarget==='dropoff'&&styles.mapSelectActive]}><Text style={[styles.mapSelectText,mapTarget==='dropoff'&&styles.mapSelectTextActive]}>🏁 تحديد التسليم</Text></Pressable></View>
         {orderType==='package'&&<><Text style={styles.sectionLabel}>تفاصيل الطلب <Text style={styles.optionalText}>(اختياري)</Text></Text><TextInput value={details} onChangeText={setDetails} placeholder="أي تعليمات للكابتن" placeholderTextColor="#94A3B8" style={[styles.destinationInput,styles.detailsInput]} multiline textAlign="right"/></>}
-        <View style={styles.fareInfoCard}><Text style={styles.fareInfoTitle}>التعريفة الموحدة للطرود ومشاوير الأفراد</Text><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>15 جنيه</Text><Text style={styles.fareInfoLabel}>فتح العداد</Text></View><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>5 جنيه</Text><Text style={styles.fareInfoLabel}>سعر الكيلومتر</Text></View><Text style={styles.fareInfoHint}>الحد الأدنى للرحلة 20 جنيه — نفس السعر لكل أنواع الطلبات.</Text></View>
+        <Text style={styles.sectionLabel}>طريقة الدفع</Text><View style={styles.serviceRow}><Pressable onPress={()=>setPaymentMethod('cash')} style={[styles.serviceOption,paymentMethod==='cash'&&styles.serviceOptionActive]}><Text style={styles.serviceEmoji}>💵</Text><Text style={[styles.serviceTitle,paymentMethod==='cash'&&styles.serviceTitleActive]}>نقدًا للكابتن</Text></Pressable><Pressable onPress={()=>setPaymentMethod('instapay')} style={[styles.serviceOption,paymentMethod==='instapay'&&styles.serviceOptionActive]}><Text style={styles.serviceEmoji}>📲</Text><Text style={[styles.serviceTitle,paymentMethod==='instapay'&&styles.serviceTitleActive]}>إنستا باي للكابتن</Text></Pressable></View>
+                <View style={styles.fareInfoCard}><Text style={styles.fareInfoTitle}>التعريفة الموحدة للطرود ومشاوير الأفراد</Text><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>15 جنيه</Text><Text style={styles.fareInfoLabel}>فتح العداد</Text></View><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>5 جنيه</Text><Text style={styles.fareInfoLabel}>سعر الكيلومتر</Text></View><Text style={styles.fareInfoHint}>الحد الأدنى للرحلة 20 جنيه — نفس السعر لكل أنواع الطلبات.</Text></View>
         <View style={styles.fareSummary}><View><Text style={styles.fareSummaryCaption}>السعر التقديري حسب الطريق</Text><Text style={styles.fareSummaryPrice}>{quote&&quote.order_type===orderType?Number(quote.delivery_fee).toFixed(0)+' جنيه':'احسب السعر أولاً'}</Text>{quote&&quote.order_type===orderType&&<Text style={styles.fieldHint}>المسافة: {Number(quote.distance_km).toFixed(2)} كم</Text>}</View><Text style={styles.fareSummaryIcon}>ج.م</Text></View>
         <Pressable disabled={quoteBusy||orderBusy} onPress={calculateQuote} style={[styles.secondaryButton,(quoteBusy||orderBusy)&&styles.disabled]}><Text style={styles.secondaryButtonText}>{quoteBusy?'جاري حساب المسافة والسعر...':'احسب السعر والمسافة'}</Text></Pressable>
         <Pressable disabled={orderBusy||!quote||quote.order_type!==orderType} onPress={submit} style={[styles.primaryButton,(orderBusy||!quote||quote.order_type!==orderType)&&styles.disabled]}><Text style={styles.primaryButtonText}>{orderBusy?'جاري تأكيد الطلب...':orderType==='passenger'?'أكد واطلب مشوارك':'أكد واطلب التوصيل'}</Text></Pressable>
