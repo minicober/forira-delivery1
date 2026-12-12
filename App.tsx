@@ -119,13 +119,15 @@ export default function App() {
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) { Alert.alert('إذن الصور مطلوب', 'اسمح لتطبيق FORIRA بالوصول إلى الصور لاختيار صورتك.'); return; }
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.82 });
-      if (result.canceled || !result.assets?.[0]?.uri) return;
-      const response = await fetch(result.assets[0].uri);
-      const blob = await response.blob();
-      if (blob.size > 5 * 1024 * 1024) throw new Error('حجم الصورة أكبر من 5 ميجابايت.');
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.5, base64: true });
+      const base64 = result.assets?.[0]?.base64;
+      if (result.canceled || !base64) return;
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      if (bytes.length > 5 * 1024 * 1024) throw new Error('حجم الصورة أكبر من 5 ميجابايت.');
       const path = session.user.id + '/customer-' + Date.now() + '.jpg';
-      const { error: uploadError } = await supabase.storage.from('forira-driver-photos').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+      const { error: uploadError } = await supabase.storage.from('forira-driver-photos').upload(path, bytes.buffer, { contentType: 'image/jpeg', upsert: false });
       if (uploadError) throw uploadError;
       const { data } = supabase.storage.from('forira-driver-photos').getPublicUrl(path);
       const { error: saveError } = await supabase.rpc('forira_set_customer_avatar', { p_avatar_url: data.publicUrl });
