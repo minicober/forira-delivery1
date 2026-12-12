@@ -92,6 +92,26 @@ export default function App() {
     soundBusy.current = true;
     try {
       const { sound } = await Audio.Sound.createAsync(require('./assets/new-order.wav'), { shouldPlay: true, volume: 1.0 });
+        const [instapay, setInstapay] = useState('');
+  const [instapaySaved, setInstapaySaved] = useState('');
+
+  useEffect(() => {
+    if (!supabase || !session) return;
+    supabase.from('driver_profiles').select('instapay_address').eq('user_id', session.user.id).maybeSingle()
+      .then(({ data }) => { const v = data?.instapay_address || ''; setInstapay(v); setInstapaySaved(v); });
+  }, [session]);
+
+  async function saveInstapay() {
+    if (!supabase || busy) return;
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.rpc('forira_set_instapay_address', { p_address: instapay });
+      if (error) throw error;
+      setInstapay(data || ''); setInstapaySaved(data || '');
+      Alert.alert('تم الحفظ', data ? 'عنوان إنستا باى اتحفظ، وهيظهر للعميل بعد ما تقبل طلبه.' : 'تم مسح عنوان إنستا باى.');
+    } catch (e) { Alert.alert('تعذر الحفظ', e instanceof Error ? e.message : 'حاول مرة أخرى.'); }
+    finally { setBusy(false); }
+  }
       sound.setOnPlaybackStatusUpdate(status => {
         if (status.isLoaded && status.didJustFinish) {
           sound.unloadAsync().catch(() => {});
@@ -486,6 +506,12 @@ export default function App() {
       </View>
       <View style={s.toolsTitle}><Text style={s.toolsTitleText}>بيانات الكابتن</Text></View>
       <View style={s.infoCard}><Text style={s.infoText}>نوع الحساب: {profile.driver_type==='company'?'تابع للشركة':'كابتن مستقل'}</Text><Text style={s.infoText}>المركبة: موتوسيكل 🛵</Text><Text style={s.infoText}>رقم اللوحة: {profile.vehicle_plate || 'غير مسجل'}</Text></View>
+      <View style={s.nextCard}>
+        <Text style={s.nextTitle}>عنوان إنستا باى</Text>
+        <Text style={s.nextText}>اكتب عنوان إنستا باى بتاعك، وهيظهر للعميل بعد ما تقبل طلبه لو حب يدفع بالتحويل.</Text>
+        <TextInput value={instapay} onChangeText={setInstapay} placeholder="مثال: name@instapay" placeholderTextColor="#98A5AC" autoCapitalize="none" style={[s.input,{marginTop:10}]}/>
+        <Pressable disabled={busy||instapay.trim()===instapaySaved} onPress={saveInstapay} style={[s.button,(busy||instapay.trim()===instapaySaved)&&s.dim]}><Text style={s.buttonText}>حفظ العنوان</Text></Pressable>
+      </View>
       <Pressable onPress={logout} style={s.outline}><Text style={s.outlineText}>تسجيل الخروج</Text></Pressable>
     </View>}
     <View style={s.footer}><Text style={s.footerBrand}>FORIRA • CAPTAIN</Text><Text style={s.footerText}>اطلب وإحنا نوصل</Text></View>
