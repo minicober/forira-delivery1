@@ -86,13 +86,7 @@ export default function App() {
   const [orderContacts, setOrderContacts] = useState<Record<string, any>>({});
   const seenAvailableOrderIds = useRef<Set<string> | null>(null);
   const soundBusy = useRef(false);
-
-  async function playNewOrderAlert() {
-    if (soundBusy.current) return;
-    soundBusy.current = true;
-    try {
-      const { sound } = await Audio.Sound.createAsync(require('./assets/new-order.wav'), { shouldPlay: true, volume: 1.0 });
-        const [instapay, setInstapay] = useState('');
+  const [instapay, setInstapay] = useState('');
   const [instapaySaved, setInstapaySaved] = useState('');
 
   useEffect(() => {
@@ -112,6 +106,12 @@ export default function App() {
     } catch (e) { Alert.alert('تعذر الحفظ', e instanceof Error ? e.message : 'حاول مرة أخرى.'); }
     finally { setBusy(false); }
   }
+
+  async function playNewOrderAlert() {
+    if (soundBusy.current) return;
+    soundBusy.current = true;
+    try {
+      const { sound } = await Audio.Sound.createAsync(require('./assets/new-order.wav'), { shouldPlay: true, volume: 1.0 });
       sound.setOnPlaybackStatusUpdate(status => {
         if (status.isLoaded && status.didJustFinish) {
           sound.unloadAsync().catch(() => {});
@@ -149,7 +149,7 @@ export default function App() {
     try {
       const [{ data: assigned, error: assignedError }, { data: available, error: availableError }] = await Promise.all([
         supabase.from('delivery_orders')
-          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, created_at')
+          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, payment_method, payment_status, payment_receipt_url, created_at')
           .eq('driver_id', session.user.id).in('status', ['accepted', 'arrived_pickup', 'picked_up', 'arrived_dropoff'])
           .order('created_at', { ascending: false }),
         supabase.from('delivery_orders')
@@ -231,6 +231,23 @@ export default function App() {
       setProfile(data);
     } catch (e) { Alert.alert('تعذر قبول الطلب', e instanceof Error ? e.message : 'قد يكون كابتن آخر قبله. حدّث القائمة.'); }
     finally { setBusy(false); }
+  }
+
+  async function confirmInstapayReceived(orderId: string) {
+    if (!supabase || busy) return;
+    Alert.alert('تأكيد استلام التحويل', 'هل تأكدت من وصول المبلغ إلى حسابك في إنستا باي؟', [
+      { text: 'رجوع', style: 'cancel' },
+      { text: 'نعم، وصل المبلغ', onPress: async () => {
+        setBusy(true);
+        try {
+          const { error } = await supabase!.rpc('forira_confirm_instapay_received', { p_order_id: orderId });
+          if (error) throw error;
+          Alert.alert('تم تأكيد الدفع', 'تم تسجيل استلام التحويل بنجاح.');
+          await loadAssignedOrders();
+        } catch (e) { Alert.alert('تعذر تأكيد الدفع', e instanceof Error ? e.message : 'حاول مرة أخرى.'); }
+        finally { setBusy(false); }
+      }}
+    ]);
   }
 
   async function advanceOrder(orderId: string, nextStatus: 'arrived_pickup' | 'picked_up' | 'arrived_dropoff' | 'delivered') {
@@ -488,7 +505,9 @@ export default function App() {
           <Text style={s.orderLine}>من: {order.pickup_address}</Text><Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
           <Text style={s.orderLine}>{order.order_type === 'passenger' ? 'نوع الرحلة: راكب واحد مع الكابتن' : 'المحتويات: ' + (order.package_description || 'طرد')}</Text>
           <OrderMap order={order} currentCoords={currentCoords} />
-          <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
+          <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • {order.payment_method === 'instapay' ? 'إنستا باي' : 'كاش'}</Text>
+          {order.payment_method === 'instapay' && order.payment_receipt_url && order.payment_status !== 'paid' && <Pressable disabled={busy} onPress={()=>confirmInstapayReceived(order.id)} style={[s.button,busy&&s.dim,{backgroundColor:'#16845B'}]}><Text style={s.buttonText}>تأكيد استلام تحويل إنستا باي ✓</Text></Pressable>}
+          {order.payment_method === 'instapay' && order.payment_status === 'paid' && <Text style={{color:'#16845B',fontWeight:'900',textAlign:'right',marginVertical:8}}>تم تأكيد استلام التحويل ✓</Text>}
           <Pressable disabled={busy} onPress={()=>claimOrder(order.id)} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>قبول الطلب</Text></Pressable>
           <Pressable disabled={busy} onPress={()=>dismissOrder(order.id)} style={[s.outline,busy&&s.dim,{marginTop:9,borderColor:'#F2C9C2'}]}><Text style={{color:'#B42318',fontWeight:'900'}}>استبعاد الطلب من عندي</Text></Pressable>
         </View>)}
