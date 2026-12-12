@@ -77,6 +77,9 @@ export default function App() {
   const [nationalId, setNationalId] = useState('');
   const [plate, setPlate] = useState('');
   const [driverType, setDriverType] = useState('independent');
+  const [vehicleType, setVehicleType] = useState<'motorcycle'|'car'>('motorcycle');
+  const [instapay, setInstapay] = useState('');
+  const [instapaySaved, setInstapaySaved] = useState('');
   const [profile, setProfile] = useState<any>(null);
   const [currentCoords, setCurrentCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [ratingSummary, setRatingSummary] = useState({ average: 0, count: 0 });
@@ -92,8 +95,14 @@ export default function App() {
     soundBusy.current = true;
     try {
       const { sound } = await Audio.Sound.createAsync(require('./assets/new-order.wav'), { shouldPlay: true, volume: 1.0 });
-        const [instapay, setInstapay] = useState('');
-  const [instapaySaved, setInstapaySaved] = useState('');
+      sound.setOnPlaybackStatusUpdate(status => {
+        if (status.isLoaded && status.didJustFinish) {
+          sound.unloadAsync().catch(() => {});
+          soundBusy.current = false;
+        }
+      });
+    } catch { soundBusy.current = false; }
+  }
 
   useEffect(() => {
     if (!supabase || !session) return;
@@ -108,17 +117,9 @@ export default function App() {
       const { data, error } = await supabase.rpc('forira_set_instapay_address', { p_address: instapay });
       if (error) throw error;
       setInstapay(data || ''); setInstapaySaved(data || '');
-      Alert.alert('تم الحفظ', data ? 'عنوان إنستا باى اتحفظ، وهيظهر للعميل بعد ما تقبل طلبه.' : 'تم مسح عنوان إنستا باى.');
+      Alert.alert('تم الحفظ', data ? 'عنوان إنستا باى اتحفظ، وهيظهر للعميل بعد قبول الطلب.' : 'تم مسح عنوان إنستا باى.');
     } catch (e) { Alert.alert('تعذر الحفظ', e instanceof Error ? e.message : 'حاول مرة أخرى.'); }
     finally { setBusy(false); }
-  }
-      sound.setOnPlaybackStatusUpdate(status => {
-        if (status.isLoaded && status.didJustFinish) {
-          sound.unloadAsync().catch(() => {});
-          soundBusy.current = false;
-        }
-      });
-    } catch { soundBusy.current = false; }
   }
 
   useEffect(() => {
@@ -342,7 +343,7 @@ export default function App() {
     try {
       const { error } = await supabase.from('driver_profiles').insert({
         user_id: session.user.id, full_name: name.trim(), phone: phone.trim(),
-        national_id: nationalId.trim(), vehicle_type: 'motorcycle', vehicle_plate: plate.trim() || null,
+        national_id: nationalId.trim(), vehicle_type: vehicleType, vehicle_plate: plate.trim() || null,
         driver_type: driverType, verification_status: 'pending', is_available: false
       });
       if (error) throw error;
@@ -458,12 +459,12 @@ export default function App() {
       {!signup && <Pressable disabled={busy} onPress={forgotPassword} style={s.link}><Text style={s.linkText}>نسيت كلمة المرور؟</Text></Pressable>}
       <Pressable onPress={()=>setSignup(!signup)} style={s.link}><Text style={s.linkText}>{signup?'عندي حساب بالفعل — دخول':'كابتن جديد؟ أنشئ حسابك'}</Text></Pressable>
     </View> : !profile ? <View style={s.card}>
-      <Text style={s.eyebrow}>خطوة واحدة قبل المراجعة</Text><Text style={s.heading}>بيانات الكابتن والموتوسيكل</Text>
+      <Text style={s.eyebrow}>خطوة واحدة قبل المراجعة</Text><Text style={s.heading}>بيانات الكابتن والمركبة</Text>
       <Text style={s.label}>الاسم بالكامل</Text><TextInput value={name} onChangeText={setName} placeholder="اسمك كما بالبطاقة" placeholderTextColor="#98A5AC" style={s.input}/>
       <Text style={s.label}>رقم الهاتف</Text><TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="01xxxxxxxxx" placeholderTextColor="#98A5AC" style={s.input}/>
       <Text style={s.label}>الرقم القومي</Text><TextInput value={nationalId} onChangeText={setNationalId} keyboardType="number-pad" placeholder="14 رقم" placeholderTextColor="#98A5AC" style={s.input}/>
       <Text style={s.label}>نوع الكابتن</Text><View style={s.choices}><Pressable onPress={()=>setDriverType('independent')} style={[s.choice,driverType==='independent'&&s.selected]}><Text style={s.choiceText}>مستقل</Text></Pressable><Pressable onPress={()=>setDriverType('company')} style={[s.choice,driverType==='company'&&s.selected]}><Text style={s.choiceText}>تابع للشركة</Text></Pressable></View>
-      <Text style={s.label}>نوع المركبة</Text><View style={[s.input,{backgroundColor:'#FFF3EA',borderColor:'#FFD2B5'}]}><Text style={{color:NAVY,fontWeight:'900',textAlign:'right'}}>🛵 موتوسيكل فقط</Text></View>
+      <Text style={s.label}>نوع المركبة</Text><View style={s.choices}><Pressable onPress={()=>setVehicleType('motorcycle')} style={[s.choice,vehicleType==='motorcycle'&&s.selected]}><Text style={s.choiceText}>🏍️ موتوسيكل</Text></Pressable><Pressable onPress={()=>setVehicleType('car')} style={[s.choice,vehicleType==='car'&&s.selected]}><Text style={s.choiceText}>🚗 سيارة</Text></Pressable></View>
       <Text style={s.label}>رقم اللوحة (اختياري)</Text><TextInput value={plate} onChangeText={setPlate} placeholder="رقم المركبة" placeholderTextColor="#98A5AC" style={s.input}/>
       <Pressable disabled={busy} onPress={saveDriver} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{busy?'جاري الحفظ…':'إرسال للمراجعة'}</Text></Pressable>
       <Text style={s.note}>بياناتك للمراجعة فقط. لن تستقبل طلبات قبل اعتماد الإدارة.</Text>
@@ -505,7 +506,7 @@ export default function App() {
         </View>)}
       </View>
       <View style={s.toolsTitle}><Text style={s.toolsTitleText}>بيانات الكابتن</Text></View>
-      <View style={s.infoCard}><Text style={s.infoText}>نوع الحساب: {profile.driver_type==='company'?'تابع للشركة':'كابتن مستقل'}</Text><Text style={s.infoText}>المركبة: موتوسيكل 🛵</Text><Text style={s.infoText}>رقم اللوحة: {profile.vehicle_plate || 'غير مسجل'}</Text></View>
+      <View style={s.infoCard}><Text style={s.infoText}>نوع الحساب: {profile.driver_type==='company'?'تابع للشركة':'كابتن مستقل'}</Text><Text style={s.infoText}>المركبة: {profile.vehicle_type==='car'?'سيارة 🚗':'موتوسيكل 🏍️'}</Text><Text style={s.infoText}>رقم اللوحة: {profile.vehicle_plate || 'غير مسجل'}</Text></View>
       <View style={s.nextCard}>
         <Text style={s.nextTitle}>عنوان إنستا باى</Text>
         <Text style={s.nextText}>اكتب عنوان إنستا باى بتاعك، وهيظهر للعميل بعد ما تقبل طلبه لو حب يدفع بالتحويل.</Text>
