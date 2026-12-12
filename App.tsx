@@ -536,6 +536,32 @@ export default function App() {
   }
 
 
+  async function sendParcelPhoto() {
+    if (!supabase || !session || !activeOrder?.id || chatBusy || voiceBusy) return;
+    setChatBusy(true);
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) throw new Error('اسمح باستخدام الكاميرا لتصوير الطرد.');
+      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.65, base64: true });
+      if (result.canceled) return;
+      const base64 = result.assets?.[0]?.base64;
+      if (!base64) throw new Error('لم نتمكن من قراءة الصورة.');
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      if (bytes.length > 5 * 1024 * 1024) throw new Error('حجم الصورة أكبر من 5 ميجابايت.');
+      const path = activeOrder.id + '/' + session.user.id + '/' + Date.now() + '.jpg';
+      const { error: uploadError } = await supabase.storage.from('forira-chat').upload(path, bytes.buffer, { contentType: 'image/jpeg', upsert: false });
+      if (uploadError) throw uploadError;
+      const { data, error } = await supabase.functions.invoke('send-order-chat-message', { body: { order_id: activeOrder.id, media_kind: 'image', image_path: path } });
+      if (error) throw error;
+      if (!data?.ok || !data?.message) throw new Error(data?.error || 'تعذر إرسال صورة الطرد.');
+      await loadChatMessages();
+    } catch (error) {
+      Alert.alert('تعذر إرسال صورة الطرد', error instanceof Error ? error.message : 'حاول مرة أخرى.');
+    } finally { setChatBusy(false); }
+  }
+
   async function startVoiceRecording() {
     if (!activeOrder?.id || !supabase || voiceRecording || voiceBusy) return;
     try {
@@ -749,6 +775,7 @@ export default function App() {
               <ScrollView style={{maxHeight:190}} nestedScrollEnabled>{chatMessages.map((m:any)=><View key={m.id} style={{alignSelf:m.sender_id===session?.user.id?'flex-end':'flex-start',backgroundColor:m.sender_id===session?.user.id?'#DDF7F2':'#EEF2F6',padding:10,borderRadius:12,marginVertical:4,maxWidth:'88%'}}>{m.media_kind==='voice'?<Pressable onPress={()=>playVoiceMessage(m)}><Text style={{color:'#18324B',textAlign:'right'}}>{playingVoiceId===m.id?'▶ جاري التشغيل...':'▶ رسالة صوتية • '+(m.voice_duration_seconds||0)+' ثانية'}</Text></Pressable>:m.media_kind==='image'?<>{!!m.image_url&&<Image source={{uri:m.image_url}} style={{width:180,height:140,borderRadius:8}}/>}<Text style={{color:'#18324B',textAlign:'right'}}>صورة الطرد</Text></>:<Text style={{color:'#18324B',textAlign:'right'}}>{m.body}</Text>}</View>)}</ScrollView>
               <TextInput value={chatText} onChangeText={setChatText} placeholder="اكتب رسالة للكابتن..." placeholderTextColor="#94A3B8" style={styles.input}/>
               <Pressable disabled={chatBusy||!chatText.trim()} onPress={sendChatText} style={[styles.primaryButton,(chatBusy||!chatText.trim())&&styles.disabled]}><Text style={styles.primaryButtonText}>{chatBusy?'جاري الإرسال...':'إرسال الرسالة'}</Text></Pressable>
+              <Pressable disabled={chatBusy||voiceBusy} onPress={sendParcelPhoto} style={[styles.callCaptainButton,(chatBusy||voiceBusy)&&styles.disabled]}><Text style={styles.callCaptainText}>{chatBusy?'جاري إرسال الصورة...':'📷 تصوير الطرد وإرساله للكابتن'}</Text></Pressable>
               {voiceRecording?<View style={{flexDirection:'row',gap:8}}><Pressable onPress={cancelVoiceRecording} style={styles.cancelAction}><Text style={styles.cancelActionText}>إلغاء التسجيل</Text></Pressable><Pressable disabled={voiceBusy} onPress={sendVoiceRecording} style={styles.primaryButton}><Text style={styles.primaryButtonText}>{voiceBusy?'جاري الإرسال...':'إرسال التسجيل'}</Text></Pressable></View>:<Pressable disabled={voiceBusy} onPress={startVoiceRecording} style={styles.callCaptainButton}><Text style={styles.callCaptainText}>{voiceBusy?'جاري تجهيز الصوت...':'🎙 تسجيل رسالة صوتية'}</Text></Pressable>}
             </View>}
           </View>}
