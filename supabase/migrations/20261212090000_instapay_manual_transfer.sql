@@ -19,7 +19,7 @@ begin
   return jsonb_build_object('order_id',p_order_id,'payment_status','paid');
 end;
 $$;
-revoke all on function public.forira_confirm_instapay_received(uuid) from public;
+revoke all on function public.forira_confirm_instapay_received(uuid) from public, anon;
 grant execute on function public.forira_confirm_instapay_received(uuid) to authenticated;
 
 
@@ -39,7 +39,7 @@ begin
  update public.delivery_orders set payment_receipt_url=p_receipt_path where id=p_order_id;
  return jsonb_build_object('order_id',p_order_id,'receipt_uploaded',true);
 end; $$;
-revoke all on function public.forira_set_instapay_receipt(uuid,text) from public;
+revoke all on function public.forira_set_instapay_receipt(uuid,text) from public, anon;
 grant execute on function public.forira_set_instapay_receipt(uuid,text) to authenticated;
 
 -- Expose the captain's InstaPay address only to the customer on their assigned order.
@@ -82,5 +82,5 @@ begin
  update public.delivery_orders set payment_status='paid',payment_confirmed_at=now() where id=p_order_id;
  return jsonb_build_object('order_id',p_order_id,'payment_status','paid');
 end; $$;
-revoke all on function public.forira_confirm_instapay_received(uuid) from public;
+revoke all on function public.forira_confirm_instapay_received(uuid) from public, anon;
 grant execute on function public.forira_confirm_instapay_received(uuid) to authenticated;
