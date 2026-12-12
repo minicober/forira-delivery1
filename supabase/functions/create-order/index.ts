@@ -94,11 +94,11 @@ Deno.serve(async (req: Request) => {
     const pickup_lat=pickupPoint.lat, pickup_lng=pickupPoint.lng;
     const dropoff_lat=dropoffPoint.lat, dropoff_lng=dropoffPoint.lng;
 
-    const { data: pricing, error: pricingError } = await supabase
-      .from("pricing_settings")
-      .select("base_fee, price_per_km, minimum_fee")
-      .eq("id", 1).single();
-    if (pricingError || !pricing) return json(500, { error: "Pricing settings unavailable" });
+    // FORIRA fixed customer tariff: identical for parcel delivery and person transport.
+    // Do not read legacy per-order-type pricing from pricing_settings.
+    const baseFare = 15;
+    const pricePerKm = 5;
+    const minimumFare = 20;
 
     // Geoapify expects latitude,longitude waypoint pairs and returns route distance in meters.
     const waypoints = `${pickup_lat},${pickup_lng}|${dropoff_lat},${dropoff_lng}`;
@@ -127,12 +127,9 @@ Deno.serve(async (req: Request) => {
     }
 
     const distanceKm = Math.round((meters / 1000) * 100) / 100;
-    // Passenger meter tariff: 15 EGP flag-fall + 5 EGP per routed kilometer.
-    // Package delivery continues to use the existing database pricing settings.
-    const baseFare = orderType === "passenger" ? 15 : Number(pricing.base_fee);
-    const pricePerKm = orderType === "passenger" ? 5 : Number(pricing.price_per_km);
+    // Same fare for both order types: 15 EGP + 5 EGP/km, minimum 20 EGP.
     const calculated = baseFare + distanceKm * pricePerKm;
-    const deliveryFee = Math.max(Number(pricing.minimum_fee), Math.ceil(calculated));
+    const deliveryFee = Math.max(minimumFare, Math.ceil(calculated));
 
     if (body.quote_only === true) {
       return json(200, { quote: { distance_km: distanceKm, delivery_fee: deliveryFee, order_type: orderType, base_fare: baseFare, price_per_km: pricePerKm, currency: "EGP" } });
