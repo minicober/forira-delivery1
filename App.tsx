@@ -545,8 +545,9 @@ export default function App() {
       const uri = voiceRecording.getURI();
       setVoiceRecording(null);
       if (!uri) throw new Error('ملف التسجيل غير متاح.');
-      const duration = Math.max(1, Math.min(180, Math.round((status.durationMillis || 0)/1000)));
-      if (duration > 180) throw new Error('الرسالة الصوتية أطول من 3 دقائق.');
+      const rawDuration = Math.round((status.durationMillis || 0)/1000);
+      if (rawDuration < 1 || rawDuration > 180) throw new Error('مدة الرسالة الصوتية لازم تكون من ثانية إلى 3 دقائق.');
+      const duration = rawDuration;
       const response = await fetch(uri);
       const buffer = await response.arrayBuffer();
       const path = activeOrder.id + '/' + session.user.id + '/' + Date.now() + '.m4a';
@@ -679,7 +680,7 @@ export default function App() {
       setDriverTracking(null);
       const distance = Number(data.order.route_distance_km).toFixed(2);
       const fee = Number(data.order.fare_egp).toFixed(0);
-      Alert.alert('تم إرسال طلبك بنجاح', `المسافة: ${distance} كم\nسعر التوصيل: ${fee} جنيه\nالدفع عند الاستلام نقدًا.`);
+      Alert.alert('تم إرسال طلبك بنجاح', `المسافة: ${distance} كم\nسعر التوصيل: ${fee} جنيه\nطريقة الدفع: ${paymentMethod === 'cash' ? 'نقدًا' : 'InstaPay'}.`);
       setPickup(''); setDropoff(''); setPickupPoint(null); setDropoffPoint(null); setPickupSuggestions([]); setDropoffSuggestions([]); setMapTarget('pickup'); setQuote(null); setShowMap(false);
       mapRef.current?.injectJavaScript('window.setPins(null,null); true;');
       setDetails(''); setOrderType('package'); setPaymentMethod('cash');
