@@ -104,11 +104,12 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     if (!supabase || !session) { setCustomerAvatar(null); return; }
-    supabase.from('profiles').select('avatar_path').eq('id', session.user.id).maybeSingle()
+    const client = supabase;
+    client.from('profiles').select('avatar_path').eq('id', session.user.id).maybeSingle()
       .then(async ({ data, error }) => {
         if (!alive) return;
         if (error) console.warn('Customer profile photo load failed:', error.message);
-        if (data?.avatar_path) { const { data: signed } = await supabase.storage.from('forira-avatars').createSignedUrl(data.avatar_path, 3600); setCustomerAvatar(signed?.signedUrl || null); } else setCustomerAvatar(null);
+        if (data?.avatar_path) { const { data: signed } = await client.storage.from('forira-avatars').createSignedUrl(data.avatar_path, 3600); setCustomerAvatar(signed?.signedUrl || null); } else setCustomerAvatar(null);
       });
     return () => { alive = false; };
   }, [session]);
@@ -181,11 +182,12 @@ export default function App() {
 
   useEffect(() => {
     if (!supabase || !session || pickupPoint || pickup.trim().length < 3) { setPickupSuggestions([]); return; }
+    const client = supabase;
     const query = pickup.trim();
     const timer = setTimeout(async () => {
       setSuggestionBusy('pickup');
       try {
-        const { data, error } = await supabase.functions.invoke('address-suggest', { body: { query } });
+        const { data, error } = await client.functions.invoke('address-suggest', { body: { query } });
         if (!error) setPickupSuggestions(data?.suggestions || []);
       } catch { setPickupSuggestions([]); }
       finally { setSuggestionBusy(old => old === 'pickup' ? null : old); }
@@ -195,6 +197,7 @@ export default function App() {
 
   useEffect(() => {
     if (!supabase || !session || dropoffPoint || dropoff.trim().length < 3) { setDropoffSuggestions([]); return; }
+    const client = supabase;
     const query = dropoff.trim();
     const timer = setTimeout(async () => {
       setSuggestionBusy('dropoff');
@@ -237,26 +240,27 @@ export default function App() {
 
   useEffect(() => {
     if (!session || !supabase || !activeOrder?.id) { setCaptainContact(null); return; }
+    const client = supabase;
     let alive = true;
     const refreshContact = async () => {
-      const { data, error } = await supabase.functions.invoke('get-customer-orders', { body: { order_id: activeOrder.id } });
+      const { data, error } = await client.functions.invoke('get-customer-orders', { body: { order_id: activeOrder.id } });
       if (!alive || error || !data?.orders?.[0]) return;
       const order = data.orders[0];
       setActiveOrder((old: any) => old ? { ...old, ...order } : old);
       if (order.captain) {
         const captain = order.captain;
         let photoUrl = null;
-        if (captain.avatar_path) { const { data: signed } = await supabase.storage.from('forira-avatars').createSignedUrl(captain.avatar_path, 3600); photoUrl = signed?.signedUrl || null; }
+        if (captain.avatar_path) { const { data: signed } = await client.storage.from('forira-avatars').createSignedUrl(captain.avatar_path, 3600); photoUrl = signed?.signedUrl || null; }
         if (alive) setCaptainContact({ name: captain.full_name, phone: captain.phone, photo_url: photoUrl, average_rating: captain.rating, rating_count: captain.trips_count });
       } else if (alive) setCaptainContact(null);
     };
     refreshContact();
     const timer = setInterval(refreshContact, 10000);
-    const channel = supabase.channel('customer-order-' + activeOrder.id)
+    const channel = client.channel('customer-order-' + activeOrder.id)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'delivery_orders', filter: 'id=eq.' + activeOrder.id }, payload => {
         if (alive && payload.new?.status) setActiveOrder((old: any) => old ? { ...old, status: payload.new.status, cancellation_reason: payload.new.cancellation_reason } : old);
       }).subscribe();
-    return () => { alive = false; clearInterval(timer); void supabase.removeChannel(channel); };
+    return () => { alive = false; clearInterval(timer); void client.removeChannel(channel); };
   }, [session, activeOrder?.id]);
 
   useEffect(() => {
@@ -264,12 +268,13 @@ export default function App() {
       setDriverTracking(null);
       return;
     }
+    const client = supabase;
     let alive = true;
     const refreshDriverLocation = async () => {
       try {
-        const { data, error } = await supabase.functions.invoke('get-order-captain-location', { body: { order_id: activeOrder.id } });
+        const { data, error } = await client.functions.invoke('get-order-captain-location', { body: { order_id: activeOrder.id } });
         if (error) throw error;
-        if (alive) { const loc = data?.location; setDriverTracking(loc ? { ...loc, latitude: loc.latitude, longitude: loc.longitude, pickup_lat: activeOrder.pickup_lat, pickup_lng: activeOrder.pickup_lng, dropoff_lat: activeOrder.dropoff_lat, dropoff_lng: activeOrder.dropoff_lng } : null); if (data?.captain) { let photo = null; if (data.captain.avatar_path) { const signed = await supabase.storage.from('forira-avatars').createSignedUrl(data.captain.avatar_path, 3600); photo = signed.data?.signedUrl || null; } setCaptainContact({ name: data.captain.full_name, phone: data.captain.phone, average_rating: data.captain.rating, photo_url: photo }); } }
+        if (alive) { const loc = data?.location; setDriverTracking(loc ? { ...loc, latitude: loc.latitude, longitude: loc.longitude, pickup_lat: activeOrder.pickup_lat, pickup_lng: activeOrder.pickup_lng, dropoff_lat: activeOrder.dropoff_lat, dropoff_lng: activeOrder.dropoff_lng } : null); if (data?.captain) { let photo = null; if (data.captain.avatar_path) { const signed = await client.storage.from('forira-avatars').createSignedUrl(data.captain.avatar_path, 3600); photo = signed.data?.signedUrl || null; } setCaptainContact({ name: data.captain.full_name, phone: data.captain.phone, average_rating: data.captain.rating, photo_url: photo }); } }
       } catch (error) {
         console.warn('FORIRA live driver location unavailable:', error instanceof Error ? error.message : error);
       }
@@ -441,12 +446,13 @@ export default function App() {
 
   async function cancelPendingOrder() {
     if (!supabase || !activeOrder?.id || !['pending','accepted'].includes(activeOrder.status) || cancelBusy) return;
+    const client = supabase;
     Alert.alert('إلغاء الرحلة', 'هل أنت متأكد من إلغاء الطلب؟', [
       { text: 'رجوع', style: 'cancel' },
       { text: 'إلغاء الرحلة', style: 'destructive', onPress: async () => {
         setCancelBusy(true);
         try {
-          const { data, error } = await supabase.functions.invoke('captain-order-action', { body: { order_id: activeOrder.id, action: 'cancel' } });
+          const { data, error } = await client.functions.invoke('captain-order-action', { body: { order_id: activeOrder.id, action: 'cancel' } });
           if (error) throw error;
           if (!data?.ok) throw new Error(data?.error || 'تعذر إلغاء الطلب.');
           setActiveOrder((old: any) => old ? { ...old, status: 'cancelled' } : old);
