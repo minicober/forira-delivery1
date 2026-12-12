@@ -110,6 +110,16 @@ export default function App() {
       .then(({ data }) => { const v = data?.instapay_address || ''; setInstapay(v); setInstapaySaved(v); });
   }, [session]);
 
+  async function openInstapayReceipt(order: any) {
+    if (!supabase || !order.payment_receipt_url) return;
+    try {
+      const { data, error } = await supabase.storage.from('forira-chat').createSignedUrl(order.payment_receipt_url, 300);
+      if (error) throw error;
+      if (!data?.signedUrl) throw new Error('تعذر إنشاء رابط عرض الإيصال.');
+      await Linking.openURL(data.signedUrl);
+    } catch (e) { Alert.alert('تعذر فتح الإيصال', e instanceof Error ? e.message : 'حاول مرة أخرى.'); }
+  }
+
   async function confirmInstapayReceived(orderId: string) {
     if (!supabase || busy) return;
     Alert.alert('تأكيد استلام التحويل', 'هل تأكدت من وصول مبلغ الرحلة إلى حسابك على إنستا باي؟', [
@@ -167,11 +177,11 @@ export default function App() {
     try {
       const [{ data: assigned, error: assignedError }, { data: available, error: availableError }] = await Promise.all([
         supabase.from('delivery_orders')
-          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, created_at')
+          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, created_at, payment_method, payment_status, payment_receipt_url')
           .eq('driver_id', session.user.id).in('status', ['accepted', 'arrived_pickup', 'picked_up', 'arrived_dropoff'])
           .order('created_at', { ascending: false }),
         supabase.from('delivery_orders')
-          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, created_at')
+          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, created_at, payment_method, payment_status, payment_receipt_url')
           .eq('status', 'pending').is('driver_id', null)
           .gte('created_at', new Date(Date.now() - 5 * 60 * 1000).toISOString())
           .order('created_at', { ascending: true })
@@ -517,7 +527,10 @@ export default function App() {
           <Text style={s.orderStatus}>{order.order_type === 'passenger' ? (order.status === 'picked_up' || order.status === 'arrived_dropoff' ? 'الراكب مع الكابتن الآن' : order.status === 'arrived_pickup' ? 'وصلت إلى الراكب' : 'تم إسناد مشوار راكب إليك') : (order.status === 'picked_up' || order.status === 'arrived_dropoff' ? 'تم استلام الشحنة' : order.status === 'arrived_pickup' ? 'وصلت إلى مكان الاستلام' : 'تم إسناد الطلب إليك')}</Text>
           <Text style={s.orderLine}>من: {order.pickup_address}</Text><Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
           {!!orderContacts[order.id]?.photo_url && <View style={{flexDirection:'row',alignItems:'center',gap:10,marginVertical:6}}><Image source={{uri:orderContacts[order.id].photo_url}} style={{width:48,height:48,borderRadius:24}} /><Text style={s.orderLine}>{orderContacts[order.id].name || 'العميل'}</Text></View>}{!!orderContacts[order.id]?.phone && <Text style={s.orderLine}>هاتف العميل: {orderContacts[order.id].phone}</Text>}
-          <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
+          <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • {order.payment_method === 'instapay' ? 'إنستا باي' : 'كاش'}</Text>
+          {order.payment_method === 'instapay' && !!order.payment_receipt_url && <Pressable onPress={()=>openInstapayReceipt(order)} style={[s.outline,{marginTop:8}]}><Text style={s.outlineText}>عرض إيصال التحويل</Text></Pressable>}
+          {order.payment_method === 'instapay' && order.payment_status !== 'paid' && <Pressable disabled={busy||!order.payment_receipt_url} onPress={()=>confirmInstapayReceived(order.id)} style={[s.button,busy&&s.dim,{backgroundColor:'#16845B',marginTop:8}]}><Text style={s.buttonText}>تأكيد استلام تحويل إنستا باي</Text></Pressable>}
+          {order.payment_method === 'instapay' && order.payment_status === 'paid' && <Text style={{color:'#16845B',fontWeight:'900',textAlign:'right',marginVertical:8}}>تم تأكيد استلام التحويل ✓</Text>}
           <OrderMap order={order} currentCoords={currentCoords} />
           {(order.status === 'accepted' || order.status === 'arrived_pickup') && <Pressable disabled={busy} onPress={()=>cancelAssignedOrder(order.id)} style={[s.outline,busy&&s.dim]}><Text style={{color:'#B42318',fontWeight:'900'}}>إلغاء الرحلة</Text></Pressable>}{order.status === 'accepted' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_pickup')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة الاستلام</Text></Pressable> : order.status === 'arrived_pickup' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'picked_up')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{order.order_type === 'passenger' ? 'تأكيد ركوب العميل' : 'تأكيد استلام الطلب'}</Text></Pressable> : order.status === 'picked_up' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_dropoff')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة التسليم</Text></Pressable> : <Pressable disabled={busy} onPress={()=>Alert.alert('إنهاء الرحلة', 'هل وصلت وسلمت الطلب أو أنهيت مشوار الراكب بالفعل؟', [{text:'رجوع',style:'cancel'},{text:'نعم، إنهاء الرحلة',style:'destructive',onPress:()=>advanceOrder(order.id,'delivered')}])} style={[s.button,busy&&s.dim,{backgroundColor:'#16845B'}]}><Text style={s.buttonText}>إنهاء الرحلة ✓</Text></Pressable>}
         </View>)}
