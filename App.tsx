@@ -187,8 +187,15 @@ export default function App() {
     const timer = setTimeout(async () => {
       setSuggestionBusy('pickup');
       try {
-        const { data, error } = await client.functions.invoke('address-suggest', { body: { query } });
-        if (!error) setPickupSuggestions(data?.suggestions || []);
+        const response = await fetch('https://photon.komoot.io/api/?q=' + encodeURIComponent(query + ', Alexandria, Egypt') + '&lat=31.2001&lon=29.9187&limit=5');
+        if (!response.ok) throw new Error('Address search unavailable');
+        const result = await response.json();
+        const suggestions = (result.features || []).map((feature: any) => {
+          const p = feature.properties || {};
+          const label = [p.name, p.street, p.housenumber, p.district, p.city || p.county, p.state].filter(Boolean).filter((v: string, i: number, a: string[]) => a.indexOf(v) === i).join(', ');
+          return { label: label || query, lat: feature.geometry?.coordinates?.[1], lng: feature.geometry?.coordinates?.[0] };
+        }).filter((item: any) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
+        setPickupSuggestions(suggestions);
       } catch { setPickupSuggestions([]); }
       finally { setSuggestionBusy(old => old === 'pickup' ? null : old); }
     }, 450);
@@ -202,8 +209,15 @@ export default function App() {
     const timer = setTimeout(async () => {
       setSuggestionBusy('dropoff');
       try {
-        const { data, error } = await supabase.functions.invoke('address-suggest', { body: { query } });
-        if (!error) setDropoffSuggestions(data?.suggestions || []);
+        const response = await fetch('https://photon.komoot.io/api/?q=' + encodeURIComponent(query + ', Alexandria, Egypt') + '&lat=31.2001&lon=29.9187&limit=5');
+        if (!response.ok) throw new Error('Address search unavailable');
+        const result = await response.json();
+        const suggestions = (result.features || []).map((feature: any) => {
+          const p = feature.properties || {};
+          const label = [p.name, p.street, p.housenumber, p.district, p.city || p.county, p.state].filter(Boolean).filter((v: string, i: number, a: string[]) => a.indexOf(v) === i).join(', ');
+          return { label: label || query, lat: feature.geometry?.coordinates?.[1], lng: feature.geometry?.coordinates?.[0] };
+        }).filter((item: any) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
+        setDropoffSuggestions(suggestions);
       } catch { setDropoffSuggestions([]); }
       finally { setSuggestionBusy(old => old === 'dropoff' ? null : old); }
     }, 450);
