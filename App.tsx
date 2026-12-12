@@ -105,7 +105,7 @@ export default function App() {
     let alive = true;
     if (!supabase || !session) { setCustomerAvatar(null); return; }
     supabase.from('profiles').select('avatar_path').eq('id', session.user.id).maybeSingle()
-      .then(({ data, error }) => {
+      .then(async ({ data, error }) => {
         if (!alive) return;
         if (error) console.warn('Customer profile photo load failed:', error.message);
         if (data?.avatar_path) { const { data: signed } = await supabase.storage.from('forira-avatars').createSignedUrl(data.avatar_path, 3600); setCustomerAvatar(signed?.signedUrl || null); } else setCustomerAvatar(null);
