@@ -69,7 +69,7 @@ export default function App() {
   const [orderType, setOrderType] = useState<'package'|'passenger'>('package');
   const [orderBusy, setOrderBusy] = useState(false);
   const [quoteBusy, setQuoteBusy] = useState(false);
-  const [quote, setQuote] = useState<{distance_km:number;delivery_fee:number;order_type:string;base_fare?:number;price_per_km?:number}|null>(null);
+  const [quote, setQuote] = useState<{id:string;route_distance_km:number;total_fare_egp:number;expires_at:string;order_type:string}|null>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
   const [adminDrivers, setAdminDrivers] = useState<any[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
@@ -485,15 +485,15 @@ export default function App() {
     if (!pickupPoint || !dropoffPoint || !pickup.trim() || !dropoff.trim()) { Alert.alert('اختار العنوانين', 'اكتب العنوانين واختار كل عنوان من الاقتراحات أو حدده من الخريطة.'); return; }
     setQuoteBusy(true);
     try {
-      const { data, error } = await supabase.functions.invoke('create-order', { body: {
-        pickup_address: pickup.trim(), dropoff_address: dropoff.trim(), order_type: orderType,
-        package_description: orderType === 'passenger' ? 'توصيل شخص واحد' : details.trim(),
+      const { data, error } = await supabase.functions.invoke('create-fare-quote', { body: {
+        pickup_address: pickup.trim(), dropoff_address: dropoff.trim(),
         pickup_lat: pickupPoint.lat, pickup_lng: pickupPoint.lng,
-        dropoff_lat: dropoffPoint.lat, dropoff_lng: dropoffPoint.lng, quote_only: true,
+        dropoff_lat: dropoffPoint.lat, dropoff_lng: dropoffPoint.lng,
       }});
       if (error) throw error;
-      if (!data?.quote || !Number.isFinite(Number(data.quote.distance_km)) || !Number.isFinite(Number(data.quote.delivery_fee))) throw new Error(data?.error || 'تعذر حساب السعر.');
-      setQuote(data.quote);
+      const q = data?.quote;
+      if (!q?.id || !Number.isFinite(Number(q.route_distance_km)) || !Number.isFinite(Number(q.total_fare_egp)) || !q.expires_at) throw new Error(data?.error || 'تعذر حساب السعر.');
+      setQuote({ ...q, order_type: orderType });
     } catch (error) { setQuote(null); Alert.alert('تعذر حساب السعر', error instanceof Error ? error.message : 'راجع العنوانين وحاول مرة أخرى.'); }
     finally { setQuoteBusy(false); }
   }
@@ -508,27 +508,24 @@ export default function App() {
       Alert.alert('بيانات ناقصة', 'اكتب عنوان الاستلام وعنوان التسليم بالتفصيل.');
       return;
     }
-    if (!quote || quote.order_type !== orderType) { Alert.alert('احسب السعر أولاً', 'اضغط على زر حساب السعر والمسافة قبل تأكيد الطلب.'); return; }
+    if (!quote || quote.order_type !== orderType || new Date(quote.expires_at).getTime() <= Date.now()) { Alert.alert('احسب السعر أولاً', 'انتهت صلاحية عرض السعر أو تغير نوع الطلب. احسب السعر من جديد قبل التأكيد.'); return; }
     setOrderBusy(true);
     try {
       const { data, error } = await supabase.functions.invoke('create-order', {
         body: {
-          pickup_address: pickup.trim(),
-          dropoff_address: dropoff.trim(),
-          order_type: orderType,
-          package_description: orderType === 'passenger' ? 'توصيل شخص واحد' : details.trim(),
-          pickup_lat: pickupPoint.lat, pickup_lng: pickupPoint.lng,
-          dropoff_lat: dropoffPoint.lat, dropoff_lng: dropoffPoint.lng,
+          quote_id: quote.id,
+          order_type: orderType === 'package' ? 'parcel' : 'person',
+          payment_method: 'cash',
+          package_description: orderType === 'package' ? details.trim() : undefined,
         },
       });
       if (error) throw error;
-      if (!data?.order?.id) throw new Error(data?.error || 'لم يتم تأكيد إنشاء الطلب.');
-      await supabase.functions.invoke('forira-notify', { body: { order_id: data.order.id, event: 'new_order' } }).catch(() => {});
+      if (!data?.order?.id || data.order.fare_egp == null) throw new Error(data?.error || 'لم يتم تأكيد إنشاء الطلب.');
       previousOrderStatus.current = data.order.status || 'pending';
       setActiveOrder({ id: data.order.id, status: data.order.status || 'pending', order_type: orderType });
       setDriverTracking(null);
-      const distance = Number(data.order.distance_km).toFixed(2);
-      const fee = Number(data.order.delivery_fee).toFixed(0);
+      const distance = Number(data.order.route_distance_km).toFixed(2);
+      const fee = Number(data.order.fare_egp).toFixed(0);
       Alert.alert('تم إرسال طلبك بنجاح', `المسافة: ${distance} كم\nسعر التوصيل: ${fee} جنيه\nالدفع عند الاستلام نقدًا.`);
       setPickup(''); setDropoff(''); setPickupPoint(null); setDropoffPoint(null); setPickupSuggestions([]); setDropoffSuggestions([]); setMapTarget('pickup'); setQuote(null); setShowMap(false);
       mapRef.current?.injectJavaScript('window.setPins(null,null); true;');
@@ -587,7 +584,7 @@ export default function App() {
         <View style={styles.mapSelectRow}><Pressable onPress={()=>{setMapTarget('pickup');setActiveAddressField(null);}} style={[styles.mapSelectButton,mapTarget==='pickup'&&styles.mapSelectActive]}><Text style={[styles.mapSelectText,mapTarget==='pickup'&&styles.mapSelectTextActive]}>📍 تعديل الاستلام على الخريطة</Text></Pressable><Pressable onPress={()=>{setMapTarget('dropoff');setActiveAddressField(null);}} style={[styles.mapSelectButton,mapTarget==='dropoff'&&styles.mapSelectActive]}><Text style={[styles.mapSelectText,mapTarget==='dropoff'&&styles.mapSelectTextActive]}>🏁 تحديد التسليم</Text></Pressable></View>
         {orderType==='package'&&<><Text style={styles.sectionLabel}>تفاصيل الطلب <Text style={styles.optionalText}>(اختياري)</Text></Text><TextInput value={details} onChangeText={setDetails} placeholder="أي تعليمات للكابتن" placeholderTextColor="#94A3B8" style={[styles.destinationInput,styles.detailsInput]} multiline textAlign="right"/></>}
         {orderType==='passenger'&&<View style={styles.fareInfoCard}><Text style={styles.fareInfoTitle}>تعريفة مشاوير الأفراد</Text><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>15 جنيه</Text><Text style={styles.fareInfoLabel}>فتح العداد</Text></View><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>5 جنيه</Text><Text style={styles.fareInfoLabel}>سعر الكيلومتر</Text></View></View>}
-        <View style={styles.fareSummary}><View><Text style={styles.fareSummaryCaption}>السعر التقديري حسب الطريق</Text><Text style={styles.fareSummaryPrice}>{quote&&quote.order_type===orderType?Number(quote.delivery_fee).toFixed(0)+' جنيه':'احسب السعر أولاً'}</Text>{quote&&quote.order_type===orderType&&<Text style={styles.fieldHint}>المسافة: {Number(quote.distance_km).toFixed(2)} كم</Text>}</View><Text style={styles.fareSummaryIcon}>ج.م</Text></View>
+        <View style={styles.fareSummary}><View><Text style={styles.fareSummaryCaption}>السعر التقديري حسب الطريق</Text><Text style={styles.fareSummaryPrice}>{quote&&quote.order_type===orderType?Number(quote.total_fare_egp).toFixed(0)+' جنيه':'احسب السعر أولاً'}</Text>{quote&&quote.order_type===orderType&&<Text style={styles.fieldHint}>المسافة: {Number(quote.route_distance_km).toFixed(2)} كم</Text>}</View><Text style={styles.fareSummaryIcon}>ج.م</Text></View>
         <Pressable disabled={quoteBusy||orderBusy} onPress={calculateQuote} style={[styles.secondaryButton,(quoteBusy||orderBusy)&&styles.disabled]}><Text style={styles.secondaryButtonText}>{quoteBusy?'جاري حساب المسافة والسعر...':'احسب السعر والمسافة'}</Text></Pressable>
         <Pressable disabled={orderBusy||!quote||quote.order_type!==orderType} onPress={submit} style={[styles.primaryButton,(orderBusy||!quote||quote.order_type!==orderType)&&styles.disabled]}><Text style={styles.primaryButtonText}>{orderBusy?'جاري تأكيد الطلب...':orderType==='passenger'?'أكد واطلب مشوارك':'أكد واطلب التوصيل'}</Text></Pressable>
         <Text style={styles.sheetFootnote}>الدفع نقدًا • السعر والمسافة حسب مسار الطريق</Text>
