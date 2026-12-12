@@ -10,7 +10,7 @@ import { StatusBar } from 'expo-status-bar';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './src/lib/supabase';
 import { registerForiraPush } from './src/lib/push';
-import OrderChat from '../src/components/OrderChat';
+import OrderChat from './src/components/OrderChat';
 
 const NAVY = '#142B3B';
 const ORANGE = '#FF6B4A';
