@@ -667,6 +667,12 @@ export default function App() {
     setPaymentStatus(activeOrder?.payment_status || 'unpaid');
   }, [activeOrder?.id, activeOrder?.status, activeOrder?.payment_method, activeOrder?.payment_status]);
 
+  useEffect(() => {
+    if (!supabase || !session || !activeOrder?.id || activeOrder.status!=='accepted' || !parcelPhotoBase64) return;
+    let cancelled=false;
+    (async()=>{try{const binary=atob(parcelPhotoBase64);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);const path=activeOrder.id+'/'+session.user.id+'/parcel-'+Date.now()+'.jpg';const {error:uploadError}=await supabase.storage.from('forira-chat').upload(path,bytes,{contentType:'image/jpeg',upsert:false});if(uploadError)throw uploadError;const {data,error}=await supabase.functions.invoke('send-order-chat-message',{body:{order_id:activeOrder.id,media_kind:'image',image_path:path}});if(error||!data?.ok)throw error||new Error(data?.error||'تعذر إرسال الصورة');if(!cancelled){setParcelPhotoBase64(null);Alert.alert('تم إرسال صورة الطرد','وصلت الصورة للكابتن في المحادثة.');}}catch(e){if(!cancelled)Alert.alert('تعذر إرسال صورة الطرد',e instanceof Error?e.message:'حاول مرة أخرى.');}})();
+    return ()=>{cancelled=true;};
+  },[activeOrder?.id,activeOrder?.status,session,parcelPhotoBase64]);
   async function submitDriverRating() {
     if (!supabase || !activeOrder?.id || ratingBusy || ratingSent) return;
     setRatingBusy(true);
@@ -722,7 +728,7 @@ export default function App() {
       });
       if (error) throw error;
       if (!data?.order?.id || data.order.fare_egp == null || data.fare_matches_quote !== true) throw new Error(data?.error || 'لم يتم تأكيد تطابق السعر مع عرض السعر.');
-      if(orderType==='package'&&parcelPhotoBase64){const binary=atob(parcelPhotoBase64);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);const photoPath=data.order.id+'/'+session.user.id+'/parcel-'+Date.now()+'.jpg';const {error:photoUploadError}=await supabase.storage.from('forira-chat').upload(photoPath,bytes,{contentType:'image/jpeg',upsert:false});if(photoUploadError)throw new Error('تم إنشاء الطلب لكن تعذر رفع الصورة: '+photoUploadError.message);const {data:photoMessage,error:photoMessageError}=await supabase.functions.invoke('send-order-chat-message',{body:{order_id:data.order.id,media_kind:'image',image_path:photoPath}});if(photoMessageError||!photoMessage?.ok)throw new Error('تم إنشاء الطلب لكن تعذر إرسال الصورة للكابتن.');}
+
       previousOrderStatus.current = data.order.status || 'pending';
       setActiveOrder({ ...data.order, id: data.order.id, status: data.order.status || 'pending', order_type: orderType, payment_method: paymentMethod });
       setDriverTracking(null);
