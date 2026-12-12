@@ -73,6 +73,7 @@ Deno.serve(async (req: Request) => {
     const dropoffAddress = typeof body.dropoff_address === "string" ? body.dropoff_address.trim() : "";
     const packageDescription = typeof body.package_description === "string" ? body.package_description.trim() : "";
     const orderType = body.order_type === "passenger" ? "passenger" : "package";
+    const paymentMethod = body.payment_method === "instapay" ? "instapay" : "cash";
     if (!pickupAddress || pickupAddress.length > 500 || !dropoffAddress || dropoffAddress.length > 500) {
       return json(400, { error: "اكتب عنوان الاستلام والتسليم بالتفصيل" });
     }
@@ -154,7 +155,7 @@ Deno.serve(async (req: Request) => {
         package_description: packageDescription,
         distance_km: distanceKm,
         delivery_fee: deliveryFee,
-        payment_method: "cash",
+        payment_method: paymentMethod,
         payment_status: "unpaid",
         status: "pending",
       })
