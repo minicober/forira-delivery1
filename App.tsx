@@ -108,6 +108,10 @@ export default function App() {
   const [instapayDetails, setInstapayDetails] = useState<any>(null);
   const [paymentStatus, setPaymentStatus] = useState<string>('unpaid');
   const [receiptBusy, setReceiptBusy] = useState(false);
+  const [voiceRecording, setVoiceRecording] = useState<Audio.Recording|null>(null);
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const [playingVoiceId, setPlayingVoiceId] = useState<string|null>(null);
+
 
 
   useEffect(() => {
@@ -512,6 +516,59 @@ export default function App() {
     finally { setChatBusy(false); }
   }
 
+
+  async function startVoiceRecording() {
+    if (!activeOrder?.id || !supabase || voiceRecording || voiceBusy) return;
+    try {
+      const permission = await Audio.requestPermissionsAsync();
+      if (!permission.granted) throw new Error('اسمح باستخدام الميكروفون لتسجيل الرسالة الصوتية.');
+      await Audio.setAudioModeAsync({ allowsRecordingIOS:true, playsInSilentModeIOS:true });
+      const recording = new Audio.Recording();
+      await recording.prepareToRecordAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
+      await recording.startAsync();
+      setVoiceRecording(recording);
+    } catch (error) { Alert.alert('تعذر بدء التسجيل', error instanceof Error ? error.message : 'حاول مرة أخرى.'); }
+  }
+
+  async function cancelVoiceRecording() {
+    if (!voiceRecording) return;
+    try { await voiceRecording.stopAndUnloadAsync(); } catch {}
+    setVoiceRecording(null);
+  }
+
+  async function sendVoiceRecording() {
+    if (!supabase || !session || !activeOrder?.id || !voiceRecording || voiceBusy) return;
+    setVoiceBusy(true);
+    try {
+      const status = await voiceRecording.getStatusAsync();
+      await voiceRecording.stopAndUnloadAsync();
+      const uri = voiceRecording.getURI();
+      setVoiceRecording(null);
+      if (!uri) throw new Error('ملف التسجيل غير متاح.');
+      const duration = Math.max(1, Math.min(180, Math.round((status.durationMillis || 0)/1000)));
+      if (duration > 180) throw new Error('الرسالة الصوتية أطول من 3 دقائق.');
+      const response = await fetch(uri);
+      const buffer = await response.arrayBuffer();
+      const path = activeOrder.id + '/' + session.user.id + '/' + Date.now() + '.m4a';
+      const { error: uploadError } = await supabase.storage.from('forira-chat-voice').upload(path, buffer, { contentType:'audio/mp4', upsert:false });
+      if (uploadError) throw uploadError;
+      const { data, error } = await supabase.functions.invoke('send-order-chat-message', { body: { order_id:activeOrder.id, media_kind:'voice', voice_path:path, voice_duration_seconds:duration } });
+      if (error) throw error;
+      if (!data?.ok || !data?.message) throw new Error(data?.error || 'تعذر إرسال التسجيل.');
+      await loadChatMessages();
+    } catch (error) { Alert.alert('تعذر إرسال الرسالة الصوتية', error instanceof Error ? error.message : 'حاول مرة أخرى.'); }
+    finally { setVoiceRecording(null); setVoiceBusy(false); }
+  }
+
+  async function playVoiceMessage(message:any) {
+    if (!message?.voice_url || playingVoiceId) return;
+    try {
+      setPlayingVoiceId(message.id);
+      const { sound } = await Audio.Sound.createAsync({ uri:message.voice_url }, { shouldPlay:true });
+      sound.setOnPlaybackStatusUpdate(status => { if (status.isLoaded && status.didJustFinish) { setPlayingVoiceId(null); void sound.unloadAsync(); } });
+    } catch (error) { setPlayingVoiceId(null); Alert.alert('تعذر تشغيل التسجيل', error instanceof Error ? error.message : 'حاول مرة أخرى.'); }
+  }
+
   async function loadInstaPayDetails() {
     if (!supabase || !activeOrder?.id || activeOrder.payment_method !== 'instapay') return;
     try {
@@ -669,9 +726,10 @@ export default function App() {
           {['accepted','at_pickup','picked_up','in_progress'].includes(activeOrder.status)&&<View style={styles.tripStatusCard}>
             <Pressable onPress={()=>setChatOpen(v=>!v)} style={styles.callCaptainButton}><Text style={styles.callCaptainText}>{chatOpen?'إخفاء المحادثة':'محادثة الكابتن'}</Text></Pressable>
             {chatOpen&&<View style={{marginTop:10}}>
-              <ScrollView style={{maxHeight:190}} nestedScrollEnabled>{chatMessages.map((m:any)=><View key={m.id} style={{alignSelf:m.sender_id===session?.user.id?'flex-end':'flex-start',backgroundColor:m.sender_id===session?.user.id?'#DDF7F2':'#EEF2F6',padding:10,borderRadius:12,marginVertical:4,maxWidth:'88%'}}><Text style={{color:'#18324B',textAlign:'right'}}>{m.body||'رسالة صوتية'}</Text></View>)}</ScrollView>
+              <ScrollView style={{maxHeight:190}} nestedScrollEnabled>{chatMessages.map((m:any)=><View key={m.id} style={{alignSelf:m.sender_id===session?.user.id?'flex-end':'flex-start',backgroundColor:m.sender_id===session?.user.id?'#DDF7F2':'#EEF2F6',padding:10,borderRadius:12,marginVertical:4,maxWidth:'88%'}}>{m.media_kind==='voice'?<Pressable onPress={()=>playVoiceMessage(m)}><Text style={{color:'#18324B',textAlign:'right'}}>{playingVoiceId===m.id?'▶ جاري التشغيل...':'▶ رسالة صوتية • '+(m.voice_duration_seconds||0)+' ثانية'}</Text></Pressable>:<Text style={{color:'#18324B',textAlign:'right'}}>{m.body}</Text>}</View>)}</ScrollView>
               <TextInput value={chatText} onChangeText={setChatText} placeholder="اكتب رسالة للكابتن..." placeholderTextColor="#94A3B8" style={styles.input}/>
               <Pressable disabled={chatBusy||!chatText.trim()} onPress={sendChatText} style={[styles.primaryButton,(chatBusy||!chatText.trim())&&styles.disabled]}><Text style={styles.primaryButtonText}>{chatBusy?'جاري الإرسال...':'إرسال الرسالة'}</Text></Pressable>
+              {voiceRecording?<View style={{flexDirection:'row',gap:8}}><Pressable onPress={cancelVoiceRecording} style={styles.cancelAction}><Text style={styles.cancelActionText}>إلغاء التسجيل</Text></Pressable><Pressable disabled={voiceBusy} onPress={sendVoiceRecording} style={styles.primaryButton}><Text style={styles.primaryButtonText}>{voiceBusy?'جاري الإرسال...':'إرسال التسجيل'}</Text></Pressable></View>:<Pressable disabled={voiceBusy} onPress={startVoiceRecording} style={styles.callCaptainButton}><Text style={styles.callCaptainText}>{voiceBusy?'جاري تجهيز الصوت...':'🎙 تسجيل رسالة صوتية'}</Text></Pressable>}
             </View>}
           </View>}
           {activeOrder.payment_method==='instapay'&&<View style={styles.tripStatusCard}>
