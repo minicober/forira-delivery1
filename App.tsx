@@ -100,6 +100,15 @@ export default function App() {
   const [driverRating, setDriverRating] = useState(5);
   const [ratingSent, setRatingSent] = useState(false);
   const [ratingBusy, setRatingBusy] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<'cash'|'instapay'>('cash');
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatMessages, setChatMessages] = useState<any[]>([]);
+  const [chatText, setChatText] = useState('');
+  const [chatBusy, setChatBusy] = useState(false);
+  const [instapayDetails, setInstapayDetails] = useState<any>(null);
+  const [paymentStatus, setPaymentStatus] = useState<string>('unpaid');
+  const [receiptBusy, setReceiptBusy] = useState(false);
+
 
   useEffect(() => {
     let alive = true;
@@ -482,6 +491,77 @@ export default function App() {
   }
 
 
+
+  async function loadChatMessages() {
+    if (!supabase || !activeOrder?.id) return;
+    const { data, error } = await supabase.functions.invoke('get-order-chat-messages', { body: { order_id: activeOrder.id, limit: 50 } });
+    if (error) { console.warn('Chat load failed:', error.message); return; }
+    setChatMessages(data?.messages || []);
+  }
+
+  async function sendChatText() {
+    if (!supabase || !activeOrder?.id || !chatText.trim() || chatBusy) return;
+    setChatBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('send-order-chat-message', { body: { order_id: activeOrder.id, media_kind: 'text', body: chatText.trim() } });
+      if (error) throw error;
+      if (!data?.ok || !data?.message) throw new Error(data?.error || 'تعذر إرسال الرسالة.');
+      setChatMessages(old => [...old, data.message]);
+      setChatText('');
+    } catch (error) { Alert.alert('تعذر إرسال الرسالة', error instanceof Error ? error.message : 'حاول مرة أخرى.'); }
+    finally { setChatBusy(false); }
+  }
+
+  async function loadInstaPayDetails() {
+    if (!supabase || !activeOrder?.id || activeOrder.payment_method !== 'instapay') return;
+    try {
+      const { data, error } = await supabase.functions.invoke('get-captain-payment-details', { body: { order_id: activeOrder.id } });
+      if (error) throw error;
+      setInstapayDetails(data);
+    } catch (error) {
+      setInstapayDetails(null);
+      console.warn('InstaPay details unavailable:', error instanceof Error ? error.message : error);
+    }
+  }
+
+  async function uploadPaymentReceipt() {
+    if (!supabase || !session || !activeOrder?.id || receiptBusy) return;
+    setReceiptBusy(true);
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) throw new Error('اسمح بالوصول للصور لاختيار إيصال التحويل.');
+      const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.7, base64: true });
+      if (picked.canceled || !picked.assets?.[0]?.base64) return;
+      const binary = atob(picked.assets[0].base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
+      const path = activeOrder.id + '/' + session.user.id + '/' + Date.now() + '.jpg';
+      const { error: uploadError } = await supabase.storage.from('forira-payment-receipts').upload(path, bytes, { contentType:'image/jpeg', upsert:false });
+      if (uploadError) throw uploadError;
+      const { data, error } = await supabase.functions.invoke('order-payment-action', { body: { order_id: activeOrder.id, action: 'submit_receipt', receipt_path: path } });
+      if (error) throw error;
+      if (!data?.ok) throw new Error(data?.error || 'تعذر تسجيل الإيصال.');
+      setPaymentStatus('receipt_uploaded');
+      setActiveOrder((old:any)=>old?{...old,payment_status:'receipt_uploaded'}:old);
+      Alert.alert('تم رفع الإيصال', 'تم إرسال إيصال التحويل للكابتن لمراجعته.');
+    } catch (error) { Alert.alert('تعذر رفع الإيصال', error instanceof Error ? error.message : 'حاول مرة أخرى.'); }
+    finally { setReceiptBusy(false); }
+  }
+
+  useEffect(() => {
+    if (!activeOrder?.id || !session) { setChatMessages([]); setChatOpen(false); setInstapayDetails(null); return; }
+    if (['accepted','at_pickup','picked_up','in_progress'].includes(activeOrder.status)) {
+      void loadChatMessages();
+      const timer = setInterval(loadChatMessages, 5000);
+      return () => clearInterval(timer);
+    }
+  }, [activeOrder?.id, activeOrder?.status, session]);
+
+  useEffect(() => {
+    if (activeOrder?.payment_method === 'instapay' && ['accepted','at_pickup','picked_up','in_progress'].includes(activeOrder.status)) void loadInstaPayDetails();
+    setPaymentStatus(activeOrder?.payment_status || 'unpaid');
+  }, [activeOrder?.id, activeOrder?.status, activeOrder?.payment_method, activeOrder?.payment_status]);
+
   async function submitDriverRating() {
     if (!supabase || !activeOrder?.id || ratingBusy || ratingSent) return;
     setRatingBusy(true);
@@ -531,21 +611,21 @@ export default function App() {
         body: {
           quote_id: quote.id,
           order_type: orderType === 'package' ? 'parcel' : 'person',
-          payment_method: 'cash',
+          payment_method: paymentMethod,
           package_description: orderType === 'package' ? details.trim() : undefined,
         },
       });
       if (error) throw error;
       if (!data?.order?.id || data.order.fare_egp == null || data.fare_matches_quote !== true) throw new Error(data?.error || 'لم يتم تأكيد تطابق السعر مع عرض السعر.');
       previousOrderStatus.current = data.order.status || 'pending';
-      setActiveOrder({ id: data.order.id, status: data.order.status || 'pending', order_type: orderType });
+      setActiveOrder({ ...data.order, id: data.order.id, status: data.order.status || 'pending', order_type: orderType, payment_method: paymentMethod });
       setDriverTracking(null);
       const distance = Number(data.order.route_distance_km).toFixed(2);
       const fee = Number(data.order.fare_egp).toFixed(0);
       Alert.alert('تم إرسال طلبك بنجاح', `المسافة: ${distance} كم\nسعر التوصيل: ${fee} جنيه\nالدفع عند الاستلام نقدًا.`);
       setPickup(''); setDropoff(''); setPickupPoint(null); setDropoffPoint(null); setPickupSuggestions([]); setDropoffSuggestions([]); setMapTarget('pickup'); setQuote(null); setShowMap(false);
       mapRef.current?.injectJavaScript('window.setPins(null,null); true;');
-      setDetails(''); setOrderType('package');
+      setDetails(''); setOrderType('package'); setPaymentMethod('cash');
     } catch (error) {
       Alert.alert('تعذر إرسال الطلب', error instanceof Error ? error.message : 'راجع العناوين وحاول مرة أخرى.');
     } finally {
@@ -585,6 +665,21 @@ export default function App() {
           {['accepted','at_pickup','picked_up','in_progress'].includes(activeOrder.status)&&(driverTracking?<LiveDriverMap tracking={driverTracking}/>:<View style={styles.trackingLoading}><ActivityIndicator color={ORANGE}/><Text style={styles.fieldHint}>جاري تحميل موقع الكابتن...</Text></View>)}
           {!!captainContact?.photo_url&&<View style={styles.captainRow}><Image source={{uri:captainContact.photo_url}} style={styles.captainPhoto}/><View style={{flex:1}}><Text style={styles.captainName}>{captainContact.name||'كابتن فوريرا'}</Text><Text style={styles.fieldHint}>⭐ {Number(captainContact.average_rating||0).toFixed(1)} • {captainContact.rating_count||0} تقييم</Text></View></View>}
           {!!captainContact?.phone&&<><Text style={styles.fieldHint}>هاتف الكابتن: {captainContact.phone}</Text><Pressable onPress={()=>Linking.openURL('tel:'+captainContact.phone).catch(()=>Alert.alert('تعذر الاتصال','تحقق من رقم الكابتن وحاول مرة أخرى.'))} style={styles.callCaptainButton}><Text style={styles.callCaptainText}>اتصل بالكابتن الآن</Text></Pressable></>}
+
+          {['accepted','at_pickup','picked_up','in_progress'].includes(activeOrder.status)&&<View style={styles.tripStatusCard}>
+            <Pressable onPress={()=>setChatOpen(v=>!v)} style={styles.callCaptainButton}><Text style={styles.callCaptainText}>{chatOpen?'إخفاء المحادثة':'محادثة الكابتن'}</Text></Pressable>
+            {chatOpen&&<View style={{marginTop:10}}>
+              <ScrollView style={{maxHeight:190}} nestedScrollEnabled>{chatMessages.map((m:any)=><View key={m.id} style={{alignSelf:m.sender_id===session?.user.id?'flex-end':'flex-start',backgroundColor:m.sender_id===session?.user.id?'#DDF7F2':'#EEF2F6',padding:10,borderRadius:12,marginVertical:4,maxWidth:'88%'}}><Text style={{color:'#18324B',textAlign:'right'}}>{m.body||'رسالة صوتية'}</Text></View>)}</ScrollView>
+              <TextInput value={chatText} onChangeText={setChatText} placeholder="اكتب رسالة للكابتن..." placeholderTextColor="#94A3B8" style={styles.input}/>
+              <Pressable disabled={chatBusy||!chatText.trim()} onPress={sendChatText} style={[styles.primaryButton,(chatBusy||!chatText.trim())&&styles.disabled]}><Text style={styles.primaryButtonText}>{chatBusy?'جاري الإرسال...':'إرسال الرسالة'}</Text></Pressable>
+            </View>}
+          </View>}
+          {activeOrder.payment_method==='instapay'&&<View style={styles.tripStatusCard}>
+            <Text style={styles.tripStatusTitle}>الدفع عبر InstaPay</Text>
+            {instapayDetails?.instapay_handle&&<><Text style={styles.fieldHint}>حساب الكابتن: {instapayDetails.instapay_handle}</Text><Pressable onPress={()=>Linking.openURL('https://ipn.eg/S/').catch(()=>{})} style={styles.callCaptainButton}><Text style={styles.callCaptainText}>فتح InstaPay</Text></Pressable></>}
+            <Text style={styles.fieldHint}>حالة الدفع: {paymentStatus==='confirmed'?'تم تأكيد الدفع':paymentStatus==='receipt_uploaded'?'الإيصال قيد المراجعة':paymentStatus==='rejected'?'الإيصال مرفوض — أعد رفعه':'بانتظار التحويل'}</Text>
+            {paymentStatus!=='confirmed'&&<Pressable disabled={receiptBusy||paymentStatus==='receipt_uploaded'} onPress={uploadPaymentReceipt} style={[styles.primaryButton,(receiptBusy||paymentStatus==='receipt_uploaded')&&styles.disabled]}><Text style={styles.primaryButtonText}>{receiptBusy?'جاري رفع الإيصال...':paymentStatus==='receipt_uploaded'?'الإيصال قيد المراجعة':'رفع صورة إيصال التحويل'}</Text></Pressable>}
+          </View>}
           {['pending','accepted'].includes(activeOrder.status)&&<Pressable disabled={cancelBusy} onPress={cancelPendingOrder} style={styles.cancelAction}><Text style={styles.cancelActionText}>{cancelBusy?'جاري الإلغاء...':'إلغاء الرحلة'}</Text></Pressable>}
         </View>}
         {activeOrder?.status==='completed'&&<View style={styles.tripStatusCard}><Text style={styles.tripStatusTitle}>قيّم الكابتن</Text><View style={styles.ratingStars}>{[1,2,3,4,5].map(n=><Pressable key={n} disabled={ratingSent} onPress={()=>setDriverRating(n)}><Text style={[styles.ratingStar,{color:n<=driverRating?'#F4B928':'#CBD5E1'}]}>★</Text></Pressable>)}</View>{ratingSent?<Text style={styles.fieldHint}>تم تسجيل تقييمك، شكرًا لك.</Text>:<Pressable disabled={ratingBusy} onPress={submitDriverRating} style={styles.primaryButton}><Text style={styles.primaryButtonText}>إرسال التقييم</Text></Pressable>}</View>}
@@ -598,11 +693,12 @@ export default function App() {
         </View></View>
         <View style={styles.mapSelectRow}><Pressable onPress={()=>{setMapTarget('pickup');setActiveAddressField(null);}} style={[styles.mapSelectButton,mapTarget==='pickup'&&styles.mapSelectActive]}><Text style={[styles.mapSelectText,mapTarget==='pickup'&&styles.mapSelectTextActive]}>📍 تعديل الاستلام على الخريطة</Text></Pressable><Pressable onPress={()=>{setMapTarget('dropoff');setActiveAddressField(null);}} style={[styles.mapSelectButton,mapTarget==='dropoff'&&styles.mapSelectActive]}><Text style={[styles.mapSelectText,mapTarget==='dropoff'&&styles.mapSelectTextActive]}>🏁 تحديد التسليم</Text></Pressable></View>
         {orderType==='package'&&<><Text style={styles.sectionLabel}>وصف الطرد <Text style={styles.optionalText}>(مطلوب)</Text></Text><TextInput value={details} onChangeText={setDetails} placeholder="اكتب محتويات الطرد أو وصفه باختصار" placeholderTextColor="#94A3B8" style={[styles.destinationInput,styles.detailsInput]} multiline textAlign="right"/></>}
+        <View style={styles.fareInfoCard}><Text style={styles.fareInfoTitle}>طريقة الدفع</Text><View style={styles.serviceRow}><Pressable onPress={()=>setPaymentMethod('cash')} style={[styles.serviceOption,paymentMethod==='cash'&&styles.serviceOptionActive]}><Text style={[styles.serviceTitle,paymentMethod==='cash'&&styles.serviceTitleActive]}>نقدًا للكابتن</Text></Pressable><Pressable onPress={()=>setPaymentMethod('instapay')} style={[styles.serviceOption,paymentMethod==='instapay'&&styles.serviceOptionActive]}><Text style={[styles.serviceTitle,paymentMethod==='instapay'&&styles.serviceTitleActive]}>InstaPay</Text></Pressable></View></View>
         {<View style={styles.fareInfoCard}><Text style={styles.fareInfoTitle}>تعريفة فوريرا الموحدة — توصيل ومشاوير</Text><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>15 جنيه</Text><Text style={styles.fareInfoLabel}>فتح العداد</Text></View><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>5 جنيه</Text><Text style={styles.fareInfoLabel}>سعر الكيلومتر</Text></View></View>}
         <View style={styles.fareSummary}><View><Text style={styles.fareSummaryCaption}>السعر التقديري حسب الطريق</Text><Text style={styles.fareSummaryPrice}>{quote&&quote.order_type===orderType?Number(quote.total_fare_egp).toFixed(0)+' جنيه':'احسب السعر أولاً'}</Text>{quote&&quote.order_type===orderType&&<Text style={styles.fieldHint}>المسافة: {Number(quote.route_distance_km).toFixed(2)} كم</Text>}</View><Text style={styles.fareSummaryIcon}>ج.م</Text></View>
         <Pressable disabled={quoteBusy||orderBusy} onPress={calculateQuote} style={[styles.secondaryButton,(quoteBusy||orderBusy)&&styles.disabled]}><Text style={styles.secondaryButtonText}>{quoteBusy?'جاري حساب المسافة والسعر...':'احسب السعر والمسافة'}</Text></Pressable>
         <Pressable disabled={orderBusy||!quote||quote.order_type!==orderType||(orderType==='package'&&!details.trim())} onPress={submit} style={[styles.primaryButton,(orderBusy||!quote||quote.order_type!==orderType)&&styles.disabled]}><Text style={styles.primaryButtonText}>{orderBusy?'جاري تأكيد الطلب...':orderType==='passenger'?'أكد واطلب مشوارك':'أكد واطلب التوصيل'}</Text></Pressable>
-        <Text style={styles.sheetFootnote}>الدفع نقدًا • السعر والمسافة حسب مسار الطريق</Text>
+        <Text style={styles.sheetFootnote}>الدفع {paymentMethod==='cash'?'نقدًا':'InstaPay'} • السعر والمسافة حسب مسار الطريق</Text>
       </ScrollView></View>
     </View>}
   </SafeAreaView>;
