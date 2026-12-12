@@ -88,6 +88,11 @@ export default function App() {
   const soundBusy = useRef(false);
   const [instapay, setInstapay] = useState('');
   const [instapaySaved, setInstapaySaved] = useState('');
+  const [chatDrafts, setChatDrafts] = useState<Record<string,string>>({});
+  const [chatRows, setChatRows] = useState<Record<string,any[]>>({});
+  const [chatRecordings, setChatRecordings] = useState<Record<string,any>>({});
+  const [chatBusyOrder, setChatBusyOrder] = useState<string|null>(null);
+  const [playingChatId, setPlayingChatId] = useState<string|null>(null);
 
   useEffect(() => {
     if (!supabase || !session) return;
@@ -248,6 +253,59 @@ export default function App() {
         finally { setBusy(false); }
       }}
     ]);
+  }
+
+
+  async function loadCaptainChat(orderId:string) {
+    if (!supabase) return;
+    const {data,error}=await supabase.functions.invoke('get-order-chat-messages',{body:{order_id:orderId,limit:50}});
+    if (!error && data?.ok) setChatRows(old=>({...old,[orderId]:data.messages||[]}));
+  }
+  async function sendCaptainText(orderId:string) {
+    const body=(chatDrafts[orderId]||'').trim(); if(!supabase||!body||chatBusyOrder)return;
+    setChatBusyOrder(orderId);
+    try { const {data,error}=await supabase.functions.invoke('send-order-chat-message',{body:{order_id:orderId,media_kind:'text',body}});
+      if(error||!data?.ok)throw error||new Error(data?.error||'تعذر الإرسال');
+      setChatDrafts(old=>({...old,[orderId]:''})); await loadCaptainChat(orderId);
+    } catch(e){Alert.alert('تعذر إرسال الرسالة',e instanceof Error?e.message:'حاول مرة أخرى');}
+    finally{setChatBusyOrder(null);}
+  }
+  async function startCaptainVoice(orderId:string) {
+    if(!supabase||chatRecordings[orderId]||chatBusyOrder)return;
+    try {const perm=await Audio.requestPermissionsAsync();if(!perm.granted)throw new Error('اسمح باستخدام الميكروفون');
+      await Audio.setAudioModeAsync({allowsRecordingIOS:true,playsInSilentModeIOS:true});
+      const rec=new Audio.Recording();await rec.prepareToRecordAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);await rec.startAsync();
+      setChatRecordings(old=>({...old,[orderId]:rec}));
+    }catch(e){Alert.alert('تعذر التسجيل',e instanceof Error?e.message:'حاول مرة أخرى');}
+  }
+  async function sendCaptainVoice(orderId:string) {
+    const rec=chatRecordings[orderId];if(!supabase||!session||!rec||chatBusyOrder)return;setChatBusyOrder(orderId);
+    try {const st=await rec.getStatusAsync();await rec.stopAndUnloadAsync();const uri=rec.getURI();if(!uri)throw new Error('التسجيل غير متاح');
+      const duration=Math.round((st.durationMillis||0)/1000);if(duration<1||duration>180)throw new Error('مدة التسجيل من ثانية إلى 3 دقائق');
+      const buf=await (await fetch(uri)).arrayBuffer();const path=orderId+'/'+session.user.id+'/'+Date.now()+'.m4a';
+      const {error:up}=await supabase.storage.from('forira-chat').upload(path,buf,{contentType:'audio/mp4',upsert:false});if(up)throw up;
+      const {data,error}=await supabase.functions.invoke('send-order-chat-message',{body:{order_id:orderId,media_kind:'voice',voice_path:path,voice_duration_seconds:duration}});
+      if(error||!data?.ok)throw error||new Error(data?.error||'تعذر الإرسال');await loadCaptainChat(orderId);
+    }catch(e){Alert.alert('تعذر إرسال الصوت',e instanceof Error?e.message:'حاول مرة أخرى');}
+    finally{setChatRecordings(old=>({...old,[orderId]:null}));setChatBusyOrder(null);}
+  }
+  async function sendParcelPhoto(orderId:string) {
+    if(!supabase||!session||chatBusyOrder)return;
+    try {const perm=await ImagePicker.requestCameraPermissionsAsync();if(!perm.granted)throw new Error('اسمح باستخدام الكاميرا');
+      const pic=await ImagePicker.launchCameraAsync({mediaTypes:['images'],quality:0.75});if(pic.canceled||!pic.assets?.[0]?.uri)return;
+      setChatBusyOrder(orderId);const asset=pic.assets[0];const ext=(asset.uri.split('.').pop()||'jpg').split('?')[0].toLowerCase();const safeExt=['jpg','jpeg','png','webp'].includes(ext)?ext:'jpg';
+      const buf=await (await fetch(asset.uri)).arrayBuffer();const path=orderId+'/'+session.user.id+'/'+Date.now()+'.'+safeExt;
+      const {error:up}=await supabase.storage.from('forira-chat').upload(path,buf,{contentType:asset.mimeType||'image/jpeg',upsert:false});if(up)throw up;
+      const {data,error}=await supabase.functions.invoke('send-order-chat-message',{body:{order_id:orderId,media_kind:'image',image_path:path}});
+      if(error||!data?.ok)throw error||new Error(data?.error||'تعذر إرسال الصورة');await loadCaptainChat(orderId);
+    }catch(e){Alert.alert('تعذر إرسال الصورة',e instanceof Error?e.message:'حاول مرة أخرى');}
+    finally{setChatBusyOrder(null);}
+  }
+  async function playCaptainVoice(m:any) {
+    if(!m?.voice_url||playingChatId)return;
+    try{setPlayingChatId(m.id);const {sound}=await Audio.Sound.createAsync({uri:m.voice_url},{shouldPlay:true});
+      sound.setOnPlaybackStatusUpdate(st=>{if(st.isLoaded&&st.didJustFinish){setPlayingChatId(null);void sound.unloadAsync();}});
+    }catch(e){setPlayingChatId(null);Alert.alert('تعذر تشغيل الصوت',e instanceof Error?e.message:'');}
   }
 
   async function advanceOrder(orderId: string, nextStatus: 'arrived_pickup' | 'picked_up' | 'arrived_dropoff' | 'delivered') {
@@ -505,6 +563,17 @@ export default function App() {
           <Text style={s.orderLine}>من: {order.pickup_address}</Text><Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
           <Text style={s.orderLine}>{order.order_type === 'passenger' ? 'نوع الرحلة: راكب واحد مع الكابتن' : 'المحتويات: ' + (order.package_description || 'طرد')}</Text>
           <OrderMap order={order} currentCoords={currentCoords} />
+          <View style={{backgroundColor:'#F2F6F8',borderRadius:12,padding:10,marginVertical:10}}>
+            <Text style={s.orderStatus}>محادثة العميل</Text>
+            <Pressable onPress={()=>loadCaptainChat(order.id)} style={s.outline}><Text style={{textAlign:'center',fontWeight:'800',color:NAVY}}>تحديث الرسائل</Text></Pressable>
+            {(chatRows[order.id]||[]).map((m:any)=><View key={m.id} style={{padding:8,backgroundColor:'#fff',borderRadius:9,marginTop:6}}>
+              {m.kind==='voice'?<Pressable onPress={()=>playCaptainVoice(m)}><Text style={s.orderLine}>{playingChatId===m.id?'▶ جاري التشغيل':'▶ رسالة صوتية'}</Text></Pressable>:m.kind==='image'?<>{!!m.image_url&&<Image source={{uri:m.image_url}} style={{width:180,height:140,borderRadius:8}}/>}<Text style={s.orderLine}>صورة من المحادثة</Text></>:<Text style={s.orderLine}>{m.body}</Text>}
+            </View>)}
+            <TextInput value={chatDrafts[order.id]||''} onChangeText={v=>setChatDrafts(old=>({...old,[order.id]:v}))} placeholder="اكتب رسالة للعميل" style={s.input}/>
+            <Pressable disabled={chatBusyOrder===order.id} onPress={()=>sendCaptainText(order.id)} style={s.button}><Text style={s.buttonText}>إرسال رسالة</Text></Pressable>
+            {chatRecordings[order.id]?<Pressable disabled={chatBusyOrder===order.id} onPress={()=>sendCaptainVoice(order.id)} style={s.button}><Text style={s.buttonText}>إرسال التسجيل الصوتي</Text></Pressable>:<Pressable onPress={()=>startCaptainVoice(order.id)} style={s.outline}><Text style={{textAlign:'center',fontWeight:'800',color:NAVY}}>🎙 تسجيل رسالة صوتية</Text></Pressable>}
+            <Pressable disabled={chatBusyOrder===order.id} onPress={()=>sendParcelPhoto(order.id)} style={s.outline}><Text style={{textAlign:'center',fontWeight:'800',color:NAVY}}>📷 تصوير الطرد وإرساله</Text></Pressable>
+          </View>
           <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • {order.payment_method === 'instapay' ? 'إنستا باي' : 'كاش'}</Text>
           {order.payment_method === 'instapay' && order.payment_receipt_url && order.payment_status !== 'paid' && <Pressable disabled={busy} onPress={()=>confirmInstapayReceived(order.id)} style={[s.button,busy&&s.dim,{backgroundColor:'#16845B'}]}><Text style={s.buttonText}>تأكيد استلام تحويل إنستا باي ✓</Text></Pressable>}
           {order.payment_method === 'instapay' && order.payment_status === 'paid' && <Text style={{color:'#16845B',fontWeight:'900',textAlign:'right',marginVertical:8}}>تم تأكيد استلام التحويل ✓</Text>}
