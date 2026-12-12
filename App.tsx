@@ -215,48 +215,70 @@ export default function App() {
   }, [session, userRole]);
 
   useEffect(() => {
-    if (!supabase || !session || pickupPoint || pickup.trim().length < 3) { setPickupSuggestions([]); return; }
-    const client = supabase;
+    if (pickupPoint || pickup.trim().length < 3) { setPickupSuggestions([]); return; }
     const query = pickup.trim();
     const timer = setTimeout(async () => {
       setSuggestionBusy('pickup');
       try {
-        const response = await fetch('https://photon.komoot.io/api/?q=' + encodeURIComponent(query + ', Alexandria, Egypt') + '&lat=31.2001&lon=29.9187&limit=5');
-        if (!response.ok) throw new Error('Address search unavailable');
-        const result = await response.json();
-        const suggestions = (result.features || []).map((feature: any) => {
-          const p = feature.properties || {};
-          const label = [p.name, p.street, p.housenumber, p.district, p.city || p.county, p.state].filter(Boolean).filter((v: string, i: number, a: string[]) => a.indexOf(v) === i).join(', ');
-          return { label: label || query, lat: feature.geometry?.coordinates?.[1], lng: feature.geometry?.coordinates?.[0] };
-        }).filter((item: any) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
+        let suggestions: any[] = [];
+        try {
+          const response = await fetch('https://photon.komoot.io/api/?q=' + encodeURIComponent(query + ', Alexandria, Egypt') + '&lat=31.2001&lon=29.9187&limit=7');
+          if (response.ok) {
+            const result = await response.json();
+            suggestions = (result.features || []).map((feature: any) => {
+              const p = feature.properties || {};
+              const label = [p.name, p.street, p.housenumber, p.district, p.city || p.county, p.state].filter(Boolean).filter((v: string, i: number, a: string[]) => a.indexOf(v) === i).join(', ');
+              return { label: label || query, lat: feature.geometry?.coordinates?.[1], lng: feature.geometry?.coordinates?.[0] };
+            }).filter((item: any) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
+          }
+        } catch {}
+        if (!suggestions.length) {
+          const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=7&countrycodes=eg&viewbox=29.65,31.42,30.25,30.95&bounded=1&q=' + encodeURIComponent(query + ', Alexandria, Egypt');
+          const response = await fetch(url, { headers: { Accept: 'application/json' } });
+          if (response.ok) {
+            const result = await response.json();
+            suggestions = (result || []).map((item: any) => ({ label: item.display_name, lat: Number(item.lat), lng: Number(item.lon) })).filter((item: any) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
+          }
+        }
         setPickupSuggestions(suggestions);
       } catch { setPickupSuggestions([]); }
       finally { setSuggestionBusy(old => old === 'pickup' ? null : old); }
-    }, 450);
+    }, 500);
     return () => clearTimeout(timer);
-  }, [pickup, pickupPoint, session]);
+  }, [pickup, pickupPoint]);
 
   useEffect(() => {
-    if (!supabase || !session || dropoffPoint || dropoff.trim().length < 3) { setDropoffSuggestions([]); return; }
-    const client = supabase;
+    if (dropoffPoint || dropoff.trim().length < 3) { setDropoffSuggestions([]); return; }
     const query = dropoff.trim();
     const timer = setTimeout(async () => {
       setSuggestionBusy('dropoff');
       try {
-        const response = await fetch('https://photon.komoot.io/api/?q=' + encodeURIComponent(query + ', Alexandria, Egypt') + '&lat=31.2001&lon=29.9187&limit=5');
-        if (!response.ok) throw new Error('Address search unavailable');
-        const result = await response.json();
-        const suggestions = (result.features || []).map((feature: any) => {
-          const p = feature.properties || {};
-          const label = [p.name, p.street, p.housenumber, p.district, p.city || p.county, p.state].filter(Boolean).filter((v: string, i: number, a: string[]) => a.indexOf(v) === i).join(', ');
-          return { label: label || query, lat: feature.geometry?.coordinates?.[1], lng: feature.geometry?.coordinates?.[0] };
-        }).filter((item: any) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
+        let suggestions: any[] = [];
+        try {
+          const response = await fetch('https://photon.komoot.io/api/?q=' + encodeURIComponent(query + ', Alexandria, Egypt') + '&lat=31.2001&lon=29.9187&limit=7');
+          if (response.ok) {
+            const result = await response.json();
+            suggestions = (result.features || []).map((feature: any) => {
+              const p = feature.properties || {};
+              const label = [p.name, p.street, p.housenumber, p.district, p.city || p.county, p.state].filter(Boolean).filter((v: string, i: number, a: string[]) => a.indexOf(v) === i).join(', ');
+              return { label: label || query, lat: feature.geometry?.coordinates?.[1], lng: feature.geometry?.coordinates?.[0] };
+            }).filter((item: any) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
+          }
+        } catch {}
+        if (!suggestions.length) {
+          const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=7&countrycodes=eg&viewbox=29.65,31.42,30.25,30.95&bounded=1&q=' + encodeURIComponent(query + ', Alexandria, Egypt');
+          const response = await fetch(url, { headers: { Accept: 'application/json' } });
+          if (response.ok) {
+            const result = await response.json();
+            suggestions = (result || []).map((item: any) => ({ label: item.display_name, lat: Number(item.lat), lng: Number(item.lon) })).filter((item: any) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
+          }
+        }
         setDropoffSuggestions(suggestions);
       } catch { setDropoffSuggestions([]); }
       finally { setSuggestionBusy(old => old === 'dropoff' ? null : old); }
-    }, 450);
+    }, 500);
     return () => clearTimeout(timer);
-  }, [dropoff, dropoffPoint, session]);
+  }, [pickup, dropoffPoint]);
 
   function chooseAddress(kind:'pickup'|'dropoff', item:any) {
     const point = { lat:Number(item.lat), lng:Number(item.lng) };
@@ -802,7 +824,7 @@ export default function App() {
           <Pressable onPress={()=>{setOrderType('passenger');setQuote(null);}} style={[styles.serviceOption,orderType==='passenger'&&styles.serviceOptionActive]}><Text style={styles.serviceEmoji}>🛵</Text><Text style={[styles.serviceTitle,orderType==='passenger'&&styles.serviceTitleActive]}>مشوار أفراد</Text><Text style={styles.serviceCaption}>مشوار مع كابتن</Text></Pressable>
         </View>
         <Text style={styles.sectionLabel}>تفاصيل المشوار</Text><View style={styles.routeFields}><View style={styles.routeRail}><View style={styles.pickupDot}/><View style={styles.routeDash}/><View style={styles.dropoffDot}/></View><View style={styles.routeInputs}>
-          <View style={styles.addressPanel}><View style={styles.addressPanelTop}><Text style={styles.addressLabel}>مكان الاستلام</Text><Text style={styles.autoBadge}>تحديد تلقائي</Text></View><Text style={styles.addressValue}>{pickup||'جاري تحديد موقعك...'}</Text><Pressable onPress={useCurrentLocation} disabled={locationBusy} style={styles.locationLink}><Text style={styles.locationLinkText}>{locationBusy?'جاري تحديد موقعك...':'◎ تحديث موقعي الحالي'}</Text></Pressable></View>
+          <View style={styles.addressPanel}><View style={styles.addressPanelTop}><Text style={styles.addressLabel}>مكان الاستلام</Text><Text style={styles.autoBadge}>تحديد تلقائي أو بحث</Text></View><TextInput value={pickup} onFocus={()=>{setActiveAddressField('pickup');setMapTarget('pickup');}} onChangeText={v=>{setPickup(v);setPickupPoint(null);setQuote(null);}} placeholder="اكتب منطقة أو شارع الاستلام..." placeholderTextColor="#94A3B8" style={styles.destinationInput} textAlign="right"/>{activeAddressField==='pickup'&&pickup.length>=3&&pickupSuggestions.length>0&&<View style={styles.suggestionList}>{pickupSuggestions.map((item,i)=><Pressable key={'p'+i} onPress={()=>chooseAddress('pickup',item)} style={styles.suggestionItem}><Text style={styles.suggestionPin}>●</Text><Text style={styles.suggestionText}>{item.label}</Text></Pressable>)}</View>}{suggestionBusy==='pickup'&&<Text style={styles.fieldHint}>جاري البحث عن العنوان...</Text>}{!!pickupPoint&&<Text style={styles.selectedAddress}>✓ تم تحديد مكان الاستلام</Text>}<Pressable onPress={useCurrentLocation} disabled={locationBusy} style={styles.locationLink}><Text style={styles.locationLinkText}>{locationBusy?'جاري تحديد موقعك...':'◎ استخدم موقعي الحالي'}</Text></Pressable></View>
           <View style={styles.addressPanel}><Text style={styles.addressLabel}>مكان التسليم</Text><TextInput value={dropoff} onFocus={()=>{setActiveAddressField('dropoff');setMapTarget('dropoff');}} onChangeText={v=>{setDropoff(v);setDropoffPoint(null);setQuote(null);}} placeholder="اسم المكان أو المنطقة..." placeholderTextColor="#94A3B8" style={styles.destinationInput} textAlign="right"/>{activeAddressField==='dropoff'&&dropoff.length>=3&&dropoffSuggestions.length>0&&<View style={styles.suggestionList}>{dropoffSuggestions.map((item,i)=><Pressable key={'d'+i} onPress={()=>chooseAddress('dropoff',item)} style={styles.suggestionItem}><Text style={styles.suggestionPin}>●</Text><Text style={styles.suggestionText}>{item.label}</Text></Pressable>)}</View>}{suggestionBusy==='dropoff'&&<Text style={styles.fieldHint}>جاري البحث عن العنوان...</Text>}{!!dropoffPoint&&<Text style={styles.selectedAddress}>✓ تم تحديد مكان التسليم</Text>}</View>
         </View></View>
         <View style={styles.inlineMapCard}><Text style={styles.inlineMapTitle}>الخريطة — اختار مكان الاستلام والتسليم</Text><WebView ref={previewMapRef} originWhitelist={['*']} source={{html:MAP_HTML}} onMessage={handleMapMessage} onLoadEnd={()=>previewMapRef.current?.injectJavaScript(syncMapPins())} javaScriptEnabled domStorageEnabled style={styles.inlineMap}/><Text style={styles.inlineMapHint}>اختار الاستلام أو التسليم ثم اضغط على الخريطة</Text></View>
