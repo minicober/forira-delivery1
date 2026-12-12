@@ -9,6 +9,7 @@ import { WebView } from 'react-native-webview';
 import * as Location from 'expo-location';
 import { supabase, isSupabaseConfigured } from './src/lib/supabase';
 import { registerForiraPush } from './src/lib/push';
+import OrderChat from './src/components/OrderChat';
 import type { Session } from '@supabase/supabase-js';
 
 const NAVY = '#10264B';
@@ -601,6 +602,7 @@ export default function App() {
           {['accepted','arrived_pickup','picked_up','arrived_dropoff'].includes(activeOrder.status)&&(driverTracking?<LiveDriverMap tracking={driverTracking}/>:<View style={styles.trackingLoading}><ActivityIndicator color={ORANGE}/><Text style={styles.fieldHint}>جاري تحميل موقع الكابتن...</Text></View>)}
           {!!captainContact?.photo_url&&<View style={styles.captainRow}><Image source={{uri:captainContact.photo_url}} style={styles.captainPhoto}/><View style={{flex:1}}><Text style={styles.captainName}>{captainContact.name||'كابتن فوريرا'}</Text><Text style={styles.fieldHint}>⭐ {Number(captainContact.average_rating||0).toFixed(1)} • {captainContact.rating_count||0} تقييم</Text></View></View>}
           {!!captainContact?.phone&&<Text style={styles.fieldHint}>هاتف الكابتن: {captainContact.phone}</Text>}
+          {['accepted','arrived_pickup','picked_up','arrived_dropoff'].includes(activeOrder.status) && <OrderChat orderId={activeOrder.id} userId={session!.user.id} />}
           {activeOrder.payment_method === 'instapay' && <View style={{backgroundColor:'#F0F7FF',padding:12,borderRadius:14,marginTop:10}}>
             <Text style={styles.fieldHint}>الدفع عبر إنستا باي — حوّل للكابتن بعد مراجعة بياناته.</Text>
             {!!captainContact?.instapay_address && <Text selectable style={{fontWeight:'900',color:NAVY,textAlign:'right',marginTop:6}}>{captainContact.instapay_address}</Text>}
