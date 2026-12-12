@@ -35,7 +35,7 @@ begin
  if v_order.customer_id <> auth.uid() then raise exception 'رفع الإيصال متاح لصاحب الطلب فقط'; end if;
  if v_order.payment_method <> 'instapay' then raise exception 'الطلب ليس إنستا باي'; end if;
  if v_order.status not in ('accepted','arrived_pickup','picked_up','arrived_dropoff') then raise exception 'لا يمكن رفع الإيصال في الحالة الحالية'; end if;
- if p_receipt_path !~ ('^'||p_order_id::text||'/receipt/'||auth.uid()::text||'-[0-9]+\.(jpg|png|webp)$') then raise exception 'مسار الإيصال غير صالح'; end if;
+ if p_receipt_path !~ ('^'||p_order_id::text||'/receipt/'||auth.uid()::text||'-[0-9]+[.](jpg|png|webp)$') then raise exception 'مسار الإيصال غير صالح'; end if;
  update public.delivery_orders set payment_receipt_url=p_receipt_path where id=p_order_id;
  return jsonb_build_object('order_id',p_order_id,'receipt_uploaded',true);
 end; $$;
