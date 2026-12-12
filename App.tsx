@@ -104,11 +104,11 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     if (!supabase || !session) { setCustomerAvatar(null); return; }
-    supabase.from('profiles').select('avatar_url').eq('id', session.user.id).maybeSingle()
+    supabase.from('profiles').select('avatar_path').eq('id', session.user.id).maybeSingle()
       .then(({ data, error }) => {
         if (!alive) return;
         if (error) console.warn('Customer profile photo load failed:', error.message);
-        setCustomerAvatar(data?.avatar_url || null);
+        if (data?.avatar_path) { const { data: signed } = await supabase.storage.from('forira-avatars').createSignedUrl(data.avatar_path, 3600); setCustomerAvatar(signed?.signedUrl || null); } else setCustomerAvatar(null);
       });
     return () => { alive = false; };
   }, [session]);
@@ -127,12 +127,13 @@ export default function App() {
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
       if (bytes.length > 5 * 1024 * 1024) throw new Error('حجم الصورة أكبر من 5 ميجابايت.');
       const path = session.user.id + '/customer-' + Date.now() + '.jpg';
-      const { error: uploadError } = await supabase.storage.from('forira-driver-photos').upload(path, bytes.buffer, { contentType: 'image/jpeg', upsert: false });
+      const { error: uploadError } = await supabase.storage.from('forira-avatars').upload(path, bytes.buffer, { contentType: 'image/jpeg', upsert: false });
       if (uploadError) throw uploadError;
-      const { data } = supabase.storage.from('forira-driver-photos').getPublicUrl(path);
-      const { error: saveError } = await supabase.rpc('forira_set_customer_avatar', { p_avatar_url: data.publicUrl });
+      const { error: saveError } = await supabase.from('profiles').update({ avatar_path: path, updated_at: new Date().toISOString() }).eq('id', session.user.id);
       if (saveError) throw saveError;
-      setCustomerAvatar(data.publicUrl);
+      const { data } = await supabase.storage.from('forira-avatars').createSignedUrl(path, 3600);
+      if (saveError) throw saveError;
+      setCustomerAvatar(data?.signedUrl || null);
       Alert.alert('تم تحديث الصورة', 'صورتك ستظهر للكابتن في الطلبات النشطة.');
     } catch (error) { Alert.alert('تعذر تحديث الصورة', error instanceof Error ? error.message : 'حاول مرة أخرى.'); }
     finally { setAvatarBusy(false); }
@@ -219,11 +220,9 @@ export default function App() {
     if (!supabase || userRole !== 'admin') return;
     setAdminLoading(true);
     try {
-      const { data, error } = await supabase.from('driver_profiles')
-        .select('user_id, full_name, phone, national_id, vehicle_type, vehicle_plate, driver_type, verification_status, is_available')
-        .order('full_name', { ascending: true });
+      const { data, error } = await supabase.functions.invoke('admin-list-captain-applications', { body: { status: 'pending', limit: 50 } });
       if (error) throw error;
-      setAdminDrivers(data || []);
+      setAdminDrivers(data?.applications || []);
     } catch (error) {
       Alert.alert('تعذر تحميل طلبات الكباتن', error instanceof Error ? error.message : 'حاول مرة أخرى.');
     } finally {
@@ -240,12 +239,15 @@ export default function App() {
     if (!session || !supabase || !activeOrder?.id) { setCaptainContact(null); return; }
     let alive = true;
     const refreshContact = async () => {
-      const { data: order } = await supabase.from('delivery_orders').select('status, cancellation_reason, created_at').eq('id', activeOrder.id).maybeSingle();
-      if (!alive || !order) return;
-      setActiveOrder((old: any) => old ? { ...old, status: order.status, cancellation_reason: order.cancellation_reason, created_at: order.created_at } : old);
-      if (order.status === 'accepted' || order.status === 'arrived_pickup' || order.status === 'picked_up' || order.status === 'arrived_dropoff') {
-        const { data } = await supabase.rpc('forira_get_order_contact', { p_order_id: activeOrder.id });
-        if (alive) setCaptainContact(data || null);
+      const { data, error } = await supabase.functions.invoke('get-customer-orders', { body: { order_id: activeOrder.id } });
+      if (!alive || error || !data?.orders?.[0]) return;
+      const order = data.orders[0];
+      setActiveOrder((old: any) => old ? { ...old, ...order } : old);
+      if (order.captain) {
+        const captain = order.captain;
+        let photoUrl = null;
+        if (captain.avatar_path) { const { data: signed } = await supabase.storage.from('forira-avatars').createSignedUrl(captain.avatar_path, 3600); photoUrl = signed?.signedUrl || null; }
+        if (alive) setCaptainContact({ name: captain.full_name, phone: captain.phone, photo_url: photoUrl, average_rating: captain.rating, rating_count: captain.trips_count });
       } else if (alive) setCaptainContact(null);
     };
     refreshContact();
@@ -265,9 +267,9 @@ export default function App() {
     let alive = true;
     const refreshDriverLocation = async () => {
       try {
-        const { data, error } = await supabase.rpc('forira_get_order_driver_location', { p_order_id: activeOrder.id });
+        const { data, error } = await supabase.functions.invoke('get-order-captain-location', { body: { order_id: activeOrder.id } });
         if (error) throw error;
-        if (alive) setDriverTracking(data || null);
+        if (alive) { const loc = data?.location; setDriverTracking(loc ? { ...loc, latitude: loc.latitude, longitude: loc.longitude, pickup_lat: activeOrder.pickup_lat, pickup_lng: activeOrder.pickup_lng, dropoff_lat: activeOrder.dropoff_lat, dropoff_lng: activeOrder.dropoff_lng } : null); if (data?.captain) { let photo = null; if (data.captain.avatar_path) { const signed = await supabase.storage.from('forira-avatars').createSignedUrl(data.captain.avatar_path, 3600); photo = signed.data?.signedUrl || null; } setCaptainContact({ name: data.captain.full_name, phone: data.captain.phone, average_rating: data.captain.rating, photo_url: photo }); } }
       } catch (error) {
         console.warn('FORIRA live driver location unavailable:', error instanceof Error ? error.message : error);
       }
@@ -298,14 +300,9 @@ export default function App() {
     if (!supabase || userRole !== 'admin') return;
     setReviewBusy(true);
     try {
-      const { data, error } = await supabase.from('driver_profiles')
-        .update({ verification_status: decision, is_available: false })
-        .eq('user_id', userId)
-        .eq('verification_status', 'pending')
-        .select('user_id')
-        .maybeSingle();
+      const { data, error } = await supabase.functions.invoke('admin-review-captain', { body: { user_id: userId, decision: decision === 'approved' ? 'approve' : 'reject' } });
       if (error) throw error;
-      if (!data) throw new Error('الطلب لم يعد قيد المراجعة. حدّث القائمة.');
+      if (!data?.application?.user_id) throw new Error(data?.error || 'الطلب لم يعد قيد المراجعة. حدّث القائمة.');
       Alert.alert(decision === 'approved' ? 'تم اعتماد الكابتن' : 'تم رفض طلب الكابتن',
         decision === 'approved' ? 'تم اعتماد الحساب. الكابتن يحتاج لتفعيل حالة متاح من تطبيقه قبل استقبال الطلبات.' : 'تم رفض الطلب، ولن يستطيع الكابتن استقبال طلبات.');
       await loadAdminDrivers();
@@ -449,12 +446,9 @@ export default function App() {
       { text: 'إلغاء الرحلة', style: 'destructive', onPress: async () => {
         setCancelBusy(true);
         try {
-          const { data, error } = await supabase.rpc('forira_cancel_pending_order', { p_order_id: activeOrder.id });
+          const { data, error } = await supabase.functions.invoke('captain-order-action', { body: { order_id: activeOrder.id, action: 'cancel' } });
           if (error) throw error;
-          if (data !== true) {
-            Alert.alert('لم يتم الإلغاء', 'قد يكون كابتن قبل الطلب بالفعل. حدّث الحالة وحاول مرة أخرى.');
-            return;
-          }
+          if (!data?.ok) throw new Error(data?.error || 'تعذر إلغاء الطلب.');
           setActiveOrder((old: any) => old ? { ...old, status: 'cancelled' } : old);
           setCaptainContact(null);
           Alert.alert('تم إلغاء الرحلة', 'تم إلغاء الطلب بنجاح قبل قبول الكابتن.');
@@ -472,8 +466,9 @@ export default function App() {
     if (!supabase || !activeOrder?.id || ratingBusy || ratingSent) return;
     setRatingBusy(true);
     try {
-      const { error } = await supabase.rpc('forira_rate_driver', { p_order_id: activeOrder.id, p_rating: driverRating, p_comment: null });
+      const { data, error } = await supabase.functions.invoke('submit-order-rating', { body: { order_id: activeOrder.id, stars: driverRating } });
       if (error) throw error;
+      if (!data?.ok) throw new Error(data?.error || 'تعذر تسجيل التقييم.');
       setRatingSent(true);
       Alert.alert('شكرًا لتقييمك', 'تم تسجيل تقييم الكابتن بنجاح.');
     } catch (error) { Alert.alert('تعذر إرسال التقييم', error instanceof Error ? error.message : 'حاول مرة أخرى.'); }
@@ -508,6 +503,7 @@ export default function App() {
       Alert.alert('بيانات ناقصة', 'اكتب عنوان الاستلام وعنوان التسليم بالتفصيل.');
       return;
     }
+    if (orderType === 'package' && !details.trim()) { Alert.alert('وصف الطرد مطلوب', 'اكتب وصفًا مختصرًا للطرد قبل تأكيد الطلب.'); return; }
     if (!quote || quote.order_type !== orderType || new Date(quote.expires_at).getTime() <= Date.now()) { Alert.alert('احسب السعر أولاً', 'انتهت صلاحية عرض السعر أو تغير نوع الطلب. احسب السعر من جديد قبل التأكيد.'); return; }
     setOrderBusy(true);
     try {
@@ -520,7 +516,7 @@ export default function App() {
         },
       });
       if (error) throw error;
-      if (!data?.order?.id || data.order.fare_egp == null) throw new Error(data?.error || 'لم يتم تأكيد إنشاء الطلب.');
+      if (!data?.order?.id || data.order.fare_egp == null || data.fare_matches_quote !== true) throw new Error(data?.error || 'لم يتم تأكيد تطابق السعر مع عرض السعر.');
       previousOrderStatus.current = data.order.status || 'pending';
       setActiveOrder({ id: data.order.id, status: data.order.status || 'pending', order_type: orderType });
       setDriverTracking(null);
@@ -558,7 +554,7 @@ export default function App() {
     </SafeAreaView>
   );
   return <SafeAreaView style={styles.homeRoot}><StatusBar style="light"/>
-    {userRole==='admin'?<ScrollView contentContainerStyle={styles.adminScreen}><View style={styles.adminTop}><Text style={styles.adminBrand}>FORIRA</Text><Text style={styles.adminSub}>لوحة إدارة الكباتن</Text></View><View style={styles.adminCard}><Text style={styles.title}>طلبات انضمام الكباتن</Text><View style={styles.adminSummary}><Text style={styles.adminSummaryText}>طلبات معلقة: {adminDrivers.filter(d=>d.verification_status==='pending').length}</Text><Text style={styles.adminSummaryText}>معتمدون: {adminDrivers.filter(d=>d.verification_status==='approved').length}</Text></View><Pressable onPress={loadAdminDrivers} disabled={adminLoading} style={styles.adminRefresh}><Text style={styles.adminRefreshText}>{adminLoading?'جاري التحديث...':'تحديث القائمة ↻'}</Text></Pressable>{adminLoading&&adminDrivers.length===0?<ActivityIndicator color={ORANGE}/>:adminDrivers.map(driver=><View key={driver.user_id} style={styles.driverReviewItem}><Text style={styles.driverReviewName}>{driver.full_name||'كابتن بدون اسم'}</Text><Text style={styles.driverReviewMeta}>الهاتف: {driver.phone||'غير مسجل'}</Text><Text style={styles.driverReviewMeta}>المركبة: {driver.vehicle_type||'غير محدد'} • اللوحة: {driver.vehicle_plate||'غير مسجلة'}</Text><Text style={styles.driverReviewStatus}>الحالة: {driver.verification_status}</Text>{driver.verification_status==='pending'&&<View style={styles.adminActions}><Pressable disabled={reviewBusy} onPress={()=>reviewDriver(driver.user_id,'approved')} style={styles.approveButton}><Text style={styles.adminActionText}>موافقة</Text></Pressable><Pressable disabled={reviewBusy} onPress={()=>reviewDriver(driver.user_id,'rejected')} style={styles.rejectButton}><Text style={styles.adminActionText}>رفض</Text></Pressable></View>}</View>)}</View><Pressable onPress={handleSignOut} style={styles.signOutWide}><Text style={styles.signOut}>تسجيل الخروج</Text></Pressable></ScrollView>:
+    {userRole==='admin'?<ScrollView contentContainerStyle={styles.adminScreen}><View style={styles.adminTop}><Text style={styles.adminBrand}>FORIRA</Text><Text style={styles.adminSub}>لوحة إدارة الكباتن</Text></View><View style={styles.adminCard}><Text style={styles.title}>طلبات انضمام الكباتن</Text><View style={styles.adminSummary}><Text style={styles.adminSummaryText}>طلبات معلقة: {adminDrivers.filter(d=>d.status==='pending').length}</Text><Text style={styles.adminSummaryText}>معتمدون: {adminDrivers.filter(d=>d.status==='approved').length}</Text></View><Pressable onPress={loadAdminDrivers} disabled={adminLoading} style={styles.adminRefresh}><Text style={styles.adminRefreshText}>{adminLoading?'جاري التحديث...':'تحديث القائمة ↻'}</Text></Pressable>{adminLoading&&adminDrivers.length===0?<ActivityIndicator color={ORANGE}/>:adminDrivers.map(driver=><View key={driver.user_id} style={styles.driverReviewItem}><Text style={styles.driverReviewName}>{driver.applicant?.full_name||'كابتن بدون اسم'}</Text><Text style={styles.driverReviewMeta}>الهاتف: {driver.applicant?.phone||'غير مسجل'}</Text><Text style={styles.driverReviewMeta}>المركبة: {driver.vehicle?.type||'غير محدد'} • {driver.vehicle?.make||''} {driver.vehicle?.model||''} • اللوحة: {driver.vehicle?.plate_number||'غير مسجلة'}</Text><Text style={styles.driverReviewStatus}>الحالة: {driver.status}</Text>{driver.verification_status==='pending'&&<View style={styles.adminActions}><Pressable disabled={reviewBusy} onPress={()=>reviewDriver(driver.user_id,'approved')} style={styles.approveButton}><Text style={styles.adminActionText}>موافقة</Text></Pressable><Pressable disabled={reviewBusy} onPress={()=>reviewDriver(driver.user_id,'rejected')} style={styles.rejectButton}><Text style={styles.adminActionText}>رفض</Text></Pressable></View>}</View>)}</View><Pressable onPress={handleSignOut} style={styles.signOutWide}><Text style={styles.signOut}>تسجيل الخروج</Text></Pressable></ScrollView>:
     <View style={styles.homeRoot}>
       <WebView ref={mapRef} originWhitelist={['*']} source={{html:MAP_HTML}} onMessage={handleMapMessage} onLoadEnd={()=>mapRef.current?.injectJavaScript(syncMapPins())} javaScriptEnabled domStorageEnabled style={styles.mapFull}/>
       <View style={styles.homeTopBar}><View style={styles.topBrandGroup}><View style={styles.brandMark}><Text style={styles.brandMarkText}>F</Text></View><View><Text style={styles.topBrand}>FORIRA</Text><Text style={styles.topBrandSub}>الإسكندرية • توصيل ومشاوير</Text></View></View><Pressable onPress={changeCustomerPhoto} disabled={avatarBusy} style={styles.profileButton}>{customerAvatar?<Image source={{uri:customerAvatar}} style={styles.profileImage}/>:<Text style={styles.profileInitial}>👤</Text>}</Pressable></View>
@@ -582,11 +578,11 @@ export default function App() {
           <View style={styles.addressPanel}><Text style={styles.addressLabel}>مكان التسليم</Text><TextInput value={dropoff} onFocus={()=>{setActiveAddressField('dropoff');setMapTarget('dropoff');}} onChangeText={v=>{setDropoff(v);setDropoffPoint(null);setQuote(null);}} placeholder="اكتب العنوان أو حدده من الخريطة" placeholderTextColor="#94A3B8" style={styles.destinationInput} textAlign="right"/>{activeAddressField==='dropoff'&&dropoff.length>=3&&dropoffSuggestions.length>0&&<View style={styles.suggestionList}>{dropoffSuggestions.map((item,i)=><Pressable key={'d'+i} onPress={()=>chooseAddress('dropoff',item)} style={styles.suggestionItem}><Text style={styles.suggestionPin}>●</Text><Text style={styles.suggestionText}>{item.label}</Text></Pressable>)}</View>}{suggestionBusy==='dropoff'&&<Text style={styles.fieldHint}>جاري البحث عن العنوان...</Text>}{!!dropoffPoint&&<Text style={styles.selectedAddress}>✓ تم تحديد مكان التسليم</Text>}</View>
         </View></View>
         <View style={styles.mapSelectRow}><Pressable onPress={()=>{setMapTarget('pickup');setActiveAddressField(null);}} style={[styles.mapSelectButton,mapTarget==='pickup'&&styles.mapSelectActive]}><Text style={[styles.mapSelectText,mapTarget==='pickup'&&styles.mapSelectTextActive]}>📍 تعديل الاستلام على الخريطة</Text></Pressable><Pressable onPress={()=>{setMapTarget('dropoff');setActiveAddressField(null);}} style={[styles.mapSelectButton,mapTarget==='dropoff'&&styles.mapSelectActive]}><Text style={[styles.mapSelectText,mapTarget==='dropoff'&&styles.mapSelectTextActive]}>🏁 تحديد التسليم</Text></Pressable></View>
-        {orderType==='package'&&<><Text style={styles.sectionLabel}>تفاصيل الطلب <Text style={styles.optionalText}>(اختياري)</Text></Text><TextInput value={details} onChangeText={setDetails} placeholder="أي تعليمات للكابتن" placeholderTextColor="#94A3B8" style={[styles.destinationInput,styles.detailsInput]} multiline textAlign="right"/></>}
-        {orderType==='passenger'&&<View style={styles.fareInfoCard}><Text style={styles.fareInfoTitle}>تعريفة مشاوير الأفراد</Text><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>15 جنيه</Text><Text style={styles.fareInfoLabel}>فتح العداد</Text></View><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>5 جنيه</Text><Text style={styles.fareInfoLabel}>سعر الكيلومتر</Text></View></View>}
+        {orderType==='package'&&<><Text style={styles.sectionLabel}>وصف الطرد <Text style={styles.optionalText}>(مطلوب)</Text></Text><TextInput value={details} onChangeText={setDetails} placeholder="اكتب محتويات الطرد أو وصفه باختصار" placeholderTextColor="#94A3B8" style={[styles.destinationInput,styles.detailsInput]} multiline textAlign="right"/></>}
+        {<View style={styles.fareInfoCard}><Text style={styles.fareInfoTitle}>تعريفة فوريرا الموحدة — توصيل ومشاوير</Text><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>15 جنيه</Text><Text style={styles.fareInfoLabel}>فتح العداد</Text></View><View style={styles.fareInfoRow}><Text style={styles.fareInfoValue}>5 جنيه</Text><Text style={styles.fareInfoLabel}>سعر الكيلومتر</Text></View></View>}
         <View style={styles.fareSummary}><View><Text style={styles.fareSummaryCaption}>السعر التقديري حسب الطريق</Text><Text style={styles.fareSummaryPrice}>{quote&&quote.order_type===orderType?Number(quote.total_fare_egp).toFixed(0)+' جنيه':'احسب السعر أولاً'}</Text>{quote&&quote.order_type===orderType&&<Text style={styles.fieldHint}>المسافة: {Number(quote.route_distance_km).toFixed(2)} كم</Text>}</View><Text style={styles.fareSummaryIcon}>ج.م</Text></View>
         <Pressable disabled={quoteBusy||orderBusy} onPress={calculateQuote} style={[styles.secondaryButton,(quoteBusy||orderBusy)&&styles.disabled]}><Text style={styles.secondaryButtonText}>{quoteBusy?'جاري حساب المسافة والسعر...':'احسب السعر والمسافة'}</Text></Pressable>
-        <Pressable disabled={orderBusy||!quote||quote.order_type!==orderType} onPress={submit} style={[styles.primaryButton,(orderBusy||!quote||quote.order_type!==orderType)&&styles.disabled]}><Text style={styles.primaryButtonText}>{orderBusy?'جاري تأكيد الطلب...':orderType==='passenger'?'أكد واطلب مشوارك':'أكد واطلب التوصيل'}</Text></Pressable>
+        <Pressable disabled={orderBusy||!quote||quote.order_type!==orderType||(orderType==='package'&&!details.trim())} onPress={submit} style={[styles.primaryButton,(orderBusy||!quote||quote.order_type!==orderType)&&styles.disabled]}><Text style={styles.primaryButtonText}>{orderBusy?'جاري تأكيد الطلب...':orderType==='passenger'?'أكد واطلب مشوارك':'أكد واطلب التوصيل'}</Text></Pressable>
         <Text style={styles.sheetFootnote}>الدفع نقدًا • السعر والمسافة حسب مسار الطريق</Text>
       </ScrollView></View>
     </View>}
