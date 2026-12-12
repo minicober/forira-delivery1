@@ -189,7 +189,7 @@ export default function App() {
     const timer = setTimeout(async () => {
       setSuggestionBusy('pickup');
       try {
-        const { data, error } = await supabase.functions.invoke('address-suggest', { body: { query } });
+        const { data, error } = await supabase!.functions.invoke('address-suggest', { body: { query } });
         if (!error) setPickupSuggestions(data?.suggestions || []);
       } catch { setPickupSuggestions([]); }
       finally { setSuggestionBusy(old => old === 'pickup' ? null : old); }
@@ -245,21 +245,21 @@ export default function App() {
     if (!session || !supabase || !activeOrder?.id) { setCaptainContact(null); return; }
     let alive = true;
     const refreshContact = async () => {
-      const { data: order } = await supabase.from('delivery_orders').select('status, cancellation_reason, created_at, payment_method, payment_status, payment_receipt_url').eq('id', activeOrder.id).maybeSingle();
+      const { data: order } = await supabase!.from('delivery_orders').select('status, cancellation_reason, created_at, payment_method, payment_status, payment_receipt_url').eq('id', activeOrder.id).maybeSingle();
       if (!alive || !order) return;
       setActiveOrder((old: any) => old ? { ...old, status: order.status, cancellation_reason: order.cancellation_reason, created_at: order.created_at, payment_method: order.payment_method, payment_status: order.payment_status, payment_receipt_url: order.payment_receipt_url } : old);
       if (order.status === 'accepted' || order.status === 'arrived_pickup' || order.status === 'picked_up' || order.status === 'arrived_dropoff') {
-        const { data } = await supabase.rpc('forira_get_order_contact', { p_order_id: activeOrder.id });
+        const { data } = await supabase!.rpc('forira_get_order_contact', { p_order_id: activeOrder.id });
         if (alive) setCaptainContact(data || null);
       } else if (alive) setCaptainContact(null);
     };
     refreshContact();
     const timer = setInterval(refreshContact, 10000);
-    const channel = supabase.channel('customer-order-' + activeOrder.id)
+    const channel = supabase!.channel('customer-order-' + activeOrder.id)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'delivery_orders', filter: 'id=eq.' + activeOrder.id }, payload => {
         if (alive && payload.new?.status) setActiveOrder((old: any) => old ? { ...old, status: payload.new.status, cancellation_reason: payload.new.cancellation_reason } : old);
       }).subscribe();
-    return () => { alive = false; clearInterval(timer); void supabase.removeChannel(channel); };
+    return () => { alive = false; clearInterval(timer); void supabase!.removeChannel(channel); };
   }, [session, activeOrder?.id]);
 
   useEffect(() => {
@@ -270,7 +270,7 @@ export default function App() {
     let alive = true;
     const refreshDriverLocation = async () => {
       try {
-        const { data, error } = await supabase.rpc('forira_get_order_driver_location', { p_order_id: activeOrder.id });
+        const { data, error } = await supabase!.rpc('forira_get_order_driver_location', { p_order_id: activeOrder.id });
         if (error) throw error;
         if (alive) setDriverTracking(data || null);
       } catch (error) {
@@ -454,7 +454,7 @@ export default function App() {
       { text: 'إلغاء الرحلة', style: 'destructive', onPress: async () => {
         setCancelBusy(true);
         try {
-          const { data, error } = await supabase.rpc('forira_cancel_pending_order', { p_order_id: activeOrder.id });
+          const { data, error } = await supabase!.rpc('forira_cancel_pending_order', { p_order_id: activeOrder.id });
           if (error) throw error;
           if (data !== true) {
             Alert.alert('لم يتم الإلغاء', 'قد يكون كابتن قبل الطلب بالفعل. حدّث الحالة وحاول مرة أخرى.');
