@@ -2,14 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { supabase } from '../lib/supabase';
 
-export default function OrderChat({ orderId, userId }: { orderId: string; userId: string }) {
+export default function OrderChat({ orderId, userId, client }: { orderId: string; userId: string; client?: any }) {
+  const db = client || supabase;
   const [messages, setMessages] = useState<any[]>([]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function loadMessages() {
-    if (!supabase || !orderId) return;
-    const { data, error } = await supabase.from('order_messages')
+    if (!db || !orderId) return;
+    const { data, error } = await db.from('order_messages')
       .select('id, sender_id, kind, body, created_at')
       .eq('order_id', orderId).order('created_at', { ascending: true }).limit(100);
     if (!error && data) setMessages(data);
@@ -23,10 +24,10 @@ export default function OrderChat({ orderId, userId }: { orderId: string; userId
 
   async function sendMessage() {
     const message = draft.trim();
-    if (!supabase || !message || busy) return;
+    if (!db || !message || busy) return;
     setBusy(true);
     try {
-      const { error } = await supabase.from('order_messages').insert({
+      const { error } = await db.from('order_messages').insert({
         order_id: orderId, sender_id: userId, kind: 'text', body: message
       });
       if (error) throw error;
