@@ -260,7 +260,7 @@ export default function App() {
   }, [session, activeOrder?.id]);
 
   useEffect(() => {
-    if (!session || !supabase || !activeOrder?.id || !['accepted','arrived_pickup','picked_up','arrived_dropoff'].includes(activeOrder.status)) {
+    if (!session || !supabase || !activeOrder?.id || !['accepted','at_pickup','picked_up','in_progress'].includes(activeOrder.status)) {
       setDriverTracking(null);
       return;
     }
@@ -282,10 +282,10 @@ export default function App() {
   useEffect(() => {
     const status = activeOrder?.status;
     const previous = previousOrderStatus.current;
-    if (status && previous && status !== previous && status === 'cancelled' && activeOrder?.cancellation_reason === 'no_captain_timeout') { Alert.alert('تم إلغاء الطلب تلقائيًا', 'لم يقبل أي كابتن الطلب خلال 10 دقائق، لذلك تم إلغاؤه. يمكنك إنشاء طلب جديد.'); }
-    if (status && previous && status !== previous && ['accepted','arrived_pickup','arrived_dropoff'].includes(status)) {
+    if (status && previous && status !== previous && status === 'expired') { Alert.alert('تم إلغاء الطلب تلقائيًا', 'لم يقبل أي كابتن الطلب خلال 10 دقائق، لذلك تم إلغاؤه. يمكنك إنشاء طلب جديد.'); }
+    if (status && previous && status !== previous && ['accepted','at_pickup','in_progress'].includes(status)) {
       void playCustomerStatusAlert();
-      const message = status === 'accepted' ? 'الكابتن قبل طلبك وهو في طريقه إليك.' : status === 'arrived_pickup' ? 'الكابتن وصل إلى نقطة الاستلام.' : 'الكابتن وصل إلى نقطة التسليم.';
+      const message = status === 'accepted' ? 'الكابتن قبل طلبك وهو في طريقه إليك.' : status === 'at_pickup' ? 'الكابتن وصل إلى نقطة الاستلام.' : 'الكابتن بدأ الرحلة إلى وجهتك.';
       Alert.alert('تحديث من الكابتن', message);
     }
     if (status) previousOrderStatus.current = status;
@@ -440,7 +440,7 @@ export default function App() {
   }
 
   async function cancelPendingOrder() {
-    if (!supabase || !activeOrder?.id || activeOrder.status !== 'pending' || cancelBusy) return;
+    if (!supabase || !activeOrder?.id || !['pending','accepted'].includes(activeOrder.status) || cancelBusy) return;
     Alert.alert('إلغاء الرحلة', 'هل أنت متأكد من إلغاء الطلب؟', [
       { text: 'رجوع', style: 'cancel' },
       { text: 'إلغاء الرحلة', style: 'destructive', onPress: async () => {
@@ -561,13 +561,13 @@ export default function App() {
       <View style={styles.mapHintPill}><View style={styles.liveDot}/><Text style={styles.mapHintText}>{mapTarget==='pickup'?'اضغط لتحديد الاستلام':'اضغط لتحديد التسليم'}</Text></View>
       <View style={styles.bottomSheet}><View style={styles.sheetHandle}/><ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
         <View style={styles.sheetHeadingRow}><View style={{flex:1}}><Text style={styles.sheetTitle}>رايح فين النهارده؟</Text><Text style={styles.sheetSubtitle}>حدد مشوارك وهنوصلك بسهولة</Text></View><Pressable onPress={handleSignOut} style={styles.logoutMini}><Text style={styles.logoutMiniText}>خروج</Text></Pressable></View>
-        {activeOrder&&activeOrder.status!=='delivered'&&activeOrder.status!=='cancelled'&&<View style={styles.tripStatusCard}><View style={styles.tripStatusHeader}><Text style={styles.tripStatusTitle}>رحلتك الحالية</Text><View style={styles.statusLive}><View style={styles.liveDot}/><Text style={styles.statusLiveText}>مباشر</Text></View></View><Text style={styles.tripStatusText}>{activeOrder.status==='pending'?'بنبحث لك عن كابتن':activeOrder.status==='accepted'?'الكابتن قبل الرحلة وفي طريقه إليك':activeOrder.status==='arrived_pickup'?'الكابتن وصل لمكان الاستلام':activeOrder.status==='picked_up'?'تم الاستلام — في الطريق إليك':'الكابتن في طريقه للتسليم'}</Text>
-          {['accepted','arrived_pickup','picked_up','arrived_dropoff'].includes(activeOrder.status)&&(driverTracking?<LiveDriverMap tracking={driverTracking}/>:<View style={styles.trackingLoading}><ActivityIndicator color={ORANGE}/><Text style={styles.fieldHint}>جاري تحميل موقع الكابتن...</Text></View>)}
+        {activeOrder&&!['completed','cancelled','expired'].includes(activeOrder.status)&&<View style={styles.tripStatusCard}><View style={styles.tripStatusHeader}><Text style={styles.tripStatusTitle}>رحلتك الحالية</Text><View style={styles.statusLive}><View style={styles.liveDot}/><Text style={styles.statusLiveText}>مباشر</Text></View></View><Text style={styles.tripStatusText}>{activeOrder.status==='pending'?'بنبحث لك عن كابتن':activeOrder.status==='accepted'?'الكابتن قبل الرحلة وفي طريقه إليك':activeOrder.status==='at_pickup'?'الكابتن وصل لمكان الاستلام':activeOrder.status==='picked_up'?'تم الاستلام — في الطريق إليك':activeOrder.status==='in_progress'?'الكابتن في طريقه إليك':'جارٍ تحديث حالة الطلب'}</Text>
+          {['accepted','at_pickup','picked_up','in_progress'].includes(activeOrder.status)&&(driverTracking?<LiveDriverMap tracking={driverTracking}/>:<View style={styles.trackingLoading}><ActivityIndicator color={ORANGE}/><Text style={styles.fieldHint}>جاري تحميل موقع الكابتن...</Text></View>)}
           {!!captainContact?.photo_url&&<View style={styles.captainRow}><Image source={{uri:captainContact.photo_url}} style={styles.captainPhoto}/><View style={{flex:1}}><Text style={styles.captainName}>{captainContact.name||'كابتن فوريرا'}</Text><Text style={styles.fieldHint}>⭐ {Number(captainContact.average_rating||0).toFixed(1)} • {captainContact.rating_count||0} تقييم</Text></View></View>}
           {!!captainContact?.phone&&<Text style={styles.fieldHint}>هاتف الكابتن: {captainContact.phone}</Text>}
-          {activeOrder.status==='pending'&&<Pressable disabled={cancelBusy} onPress={cancelPendingOrder} style={styles.cancelAction}><Text style={styles.cancelActionText}>{cancelBusy?'جاري الإلغاء...':'إلغاء الرحلة'}</Text></Pressable>}
+          {['pending','accepted'].includes(activeOrder.status)&&<Pressable disabled={cancelBusy} onPress={cancelPendingOrder} style={styles.cancelAction}><Text style={styles.cancelActionText}>{cancelBusy?'جاري الإلغاء...':'إلغاء الرحلة'}</Text></Pressable>}
         </View>}
-        {activeOrder?.status==='delivered'&&<View style={styles.tripStatusCard}><Text style={styles.tripStatusTitle}>قيّم الكابتن</Text><View style={styles.ratingStars}>{[1,2,3,4,5].map(n=><Pressable key={n} disabled={ratingSent} onPress={()=>setDriverRating(n)}><Text style={[styles.ratingStar,{color:n<=driverRating?'#F4B928':'#CBD5E1'}]}>★</Text></Pressable>)}</View>{ratingSent?<Text style={styles.fieldHint}>تم تسجيل تقييمك، شكرًا لك.</Text>:<Pressable disabled={ratingBusy} onPress={submitDriverRating} style={styles.primaryButton}><Text style={styles.primaryButtonText}>إرسال التقييم</Text></Pressable>}</View>}
+        {activeOrder?.status==='completed'&&<View style={styles.tripStatusCard}><Text style={styles.tripStatusTitle}>قيّم الكابتن</Text><View style={styles.ratingStars}>{[1,2,3,4,5].map(n=><Pressable key={n} disabled={ratingSent} onPress={()=>setDriverRating(n)}><Text style={[styles.ratingStar,{color:n<=driverRating?'#F4B928':'#CBD5E1'}]}>★</Text></Pressable>)}</View>{ratingSent?<Text style={styles.fieldHint}>تم تسجيل تقييمك، شكرًا لك.</Text>:<Pressable disabled={ratingBusy} onPress={submitDriverRating} style={styles.primaryButton}><Text style={styles.primaryButtonText}>إرسال التقييم</Text></Pressable>}</View>}
         <Text style={styles.sectionLabel}>اختار الخدمة</Text><View style={styles.serviceRow}>
           <Pressable onPress={()=>{setOrderType('package');setQuote(null);}} style={[styles.serviceOption,orderType==='package'&&styles.serviceOptionActive]}><Text style={styles.serviceEmoji}>📦</Text><Text style={[styles.serviceTitle,orderType==='package'&&styles.serviceTitleActive]}>توصيل طلبات</Text><Text style={styles.serviceCaption}>استلام وتسليم</Text></Pressable>
           <Pressable onPress={()=>{setOrderType('passenger');setQuote(null);}} style={[styles.serviceOption,orderType==='passenger'&&styles.serviceOptionActive]}><Text style={styles.serviceEmoji}>🛵</Text><Text style={[styles.serviceTitle,orderType==='passenger'&&styles.serviceTitleActive]}>مشوار أفراد</Text><Text style={styles.serviceCaption}>مشوار مع كابتن</Text></Pressable>
