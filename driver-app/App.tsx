@@ -475,7 +475,7 @@ export default function App() {
       <View style={s.brandRow}><View><Text style={s.brand}>FORIRA</Text><Text style={s.tag}>تطبيق الكابتن</Text></View><Text style={s.logo}>🛵</Text></View>
       <Text style={s.heroTitle}>مشوارك يبدأ من هنا</Text>
       <Text style={s.heroSub}>خليك مع فوريرا… ووصّل طلبات الإسكندرية بكل سهولة</Text>
-      <View style={s.pill}><Text style={s.pillText}>📍 الإسكندرية • {order.payment_method === 'instapay' ? 'إنستا باي' : 'كاش'}</Text></View>
+      <View style={s.pill}><Text style={s.pillText}>📍 الإسكندرية • توصيل ومشاوير</Text></View>
     </View>
 
     {!session ? <View style={s.card}>
