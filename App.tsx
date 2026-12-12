@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Audio } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system/legacy';
+import { decode } from 'base64-arraybuffer';
 import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal, Image } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
@@ -69,6 +71,7 @@ export default function App() {
   const [orderType, setOrderType] = useState<'package'|'passenger'>('package');
   const [paymentMethod, setPaymentMethod] = useState<'cash'|'instapay'>('cash');
   const [orderBusy, setOrderBusy] = useState(false);
+  const [receiptBusy, setReceiptBusy] = useState(false);
   const [quoteBusy, setQuoteBusy] = useState(false);
   const [quote, setQuote] = useState<{distance_km:number;delivery_fee:number;order_type:string;base_fare?:number;price_per_km?:number}|null>(null);
   const [userRole, setUserRole] = useState<string | null>(null);
@@ -499,6 +502,30 @@ export default function App() {
     finally { setQuoteBusy(false); }
   }
 
+  async function uploadInstapayReceipt() {
+    if (!supabase || !session || !activeOrder?.id || receiptBusy) return;
+    setReceiptBusy(true);
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) throw new Error('اسمح للتطبيق بالوصول إلى الصور أولاً.');
+      const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.82 });
+      if (picked.canceled || !picked.assets?.[0]?.uri) return;
+      const asset = picked.assets[0];
+      const base64 = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.Base64 });
+      if (!base64) throw new Error('تعذر قراءة صورة الإيصال.');
+      const mime = asset.mimeType === 'image/png' ? 'image/png' : asset.mimeType === 'image/webp' ? 'image/webp' : 'image/jpeg';
+      const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+      const path = activeOrder.id + '/receipt/' + session.user.id + '-' + Date.now() + '.' + ext;
+      const { error: uploadError } = await supabase.storage.from('forira-chat').upload(path, decode(base64), { contentType: mime, upsert: false });
+      if (uploadError) throw uploadError;
+      const { error } = await supabase.rpc('forira_set_instapay_receipt', { p_order_id: activeOrder.id, p_receipt_path: path });
+      if (error) throw error;
+      setActiveOrder((old: any) => old ? { ...old, payment_receipt_url: path } : old);
+      Alert.alert('تم رفع الإيصال', 'الكابتن يقدر يراجع الإيصال ويؤكد استلام التحويل.');
+    } catch (e) { Alert.alert('تعذر رفع الإيصال', e instanceof Error ? e.message : 'حاول مرة أخرى.'); }
+    finally { setReceiptBusy(false); }
+  }
+
   async function submit() {
     if (!supabase || !session) {
       Alert.alert('سجّل الدخول أولاً', 'لازم تكون مسجل دخولك عشان تبعت طلب.');
@@ -527,7 +554,7 @@ export default function App() {
       if (!data?.order?.id) throw new Error(data?.error || 'لم يتم تأكيد إنشاء الطلب.');
       await supabase.functions.invoke('forira-notify', { body: { order_id: data.order.id, event: 'new_order' } }).catch(() => {});
       previousOrderStatus.current = data.order.status || 'pending';
-      setActiveOrder({ id: data.order.id, status: data.order.status || 'pending', order_type: orderType });
+      setActiveOrder({ id: data.order.id, status: data.order.status || 'pending', order_type: orderType, payment_method: paymentMethod, payment_receipt_url: null });
       setDriverTracking(null);
       const distance = Number(data.order.distance_km).toFixed(2);
       const fee = Number(data.order.delivery_fee).toFixed(0);
@@ -574,6 +601,11 @@ export default function App() {
           {['accepted','arrived_pickup','picked_up','arrived_dropoff'].includes(activeOrder.status)&&(driverTracking?<LiveDriverMap tracking={driverTracking}/>:<View style={styles.trackingLoading}><ActivityIndicator color={ORANGE}/><Text style={styles.fieldHint}>جاري تحميل موقع الكابتن...</Text></View>)}
           {!!captainContact?.photo_url&&<View style={styles.captainRow}><Image source={{uri:captainContact.photo_url}} style={styles.captainPhoto}/><View style={{flex:1}}><Text style={styles.captainName}>{captainContact.name||'كابتن فوريرا'}</Text><Text style={styles.fieldHint}>⭐ {Number(captainContact.average_rating||0).toFixed(1)} • {captainContact.rating_count||0} تقييم</Text></View></View>}
           {!!captainContact?.phone&&<Text style={styles.fieldHint}>هاتف الكابتن: {captainContact.phone}</Text>}
+          {activeOrder.payment_method === 'instapay' && <View style={{backgroundColor:'#F0F7FF',padding:12,borderRadius:14,marginTop:10}}>
+            <Text style={styles.fieldHint}>الدفع عبر إنستا باي — حوّل للكابتن بعد مراجعة بياناته.</Text>
+            {!!captainContact?.instapay_address && <Text selectable style={{fontWeight:'900',color:NAVY,textAlign:'right',marginTop:6}}>{captainContact.instapay_address}</Text>}
+            {activeOrder.payment_receipt_url ? <Text style={{color:'#16845B',fontWeight:'900',textAlign:'right',marginTop:8}}>تم رفع صورة الإيصال ✓</Text> : <Pressable disabled={receiptBusy} onPress={uploadInstapayReceipt} style={[styles.primaryButton,{marginTop:10},receiptBusy&&styles.disabled]}><Text style={styles.primaryButtonText}>{receiptBusy?'جاري رفع الإيصال...':'📷 رفع صورة إيصال التحويل'}</Text></Pressable>}
+          </View>}
           {activeOrder.status==='pending'&&<Pressable disabled={cancelBusy} onPress={cancelPendingOrder} style={styles.cancelAction}><Text style={styles.cancelActionText}>{cancelBusy?'جاري الإلغاء...':'إلغاء الرحلة'}</Text></Pressable>}
         </View>}
         {activeOrder?.status==='delivered'&&<View style={styles.tripStatusCard}><Text style={styles.tripStatusTitle}>قيّم الكابتن</Text><View style={styles.ratingStars}>{[1,2,3,4,5].map(n=><Pressable key={n} disabled={ratingSent} onPress={()=>setDriverRating(n)}><Text style={[styles.ratingStar,{color:n<=driverRating?'#F4B928':'#CBD5E1'}]}>★</Text></Pressable>)}</View>{ratingSent?<Text style={styles.fieldHint}>تم تسجيل تقييمك، شكرًا لك.</Text>:<Pressable disabled={ratingBusy} onPress={submitDriverRating} style={styles.primaryButton}><Text style={styles.primaryButtonText}>إرسال التقييم</Text></Pressable>}</View>}
