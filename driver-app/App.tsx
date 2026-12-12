@@ -110,6 +110,23 @@ export default function App() {
       .then(({ data }) => { const v = data?.instapay_address || ''; setInstapay(v); setInstapaySaved(v); });
   }, [session]);
 
+  async function confirmInstapayReceived(orderId: string) {
+    if (!supabase || busy) return;
+    Alert.alert('تأكيد استلام التحويل', 'هل تأكدت من وصول مبلغ الرحلة إلى حسابك على إنستا باي؟', [
+      { text: 'رجوع', style: 'cancel' },
+      { text: 'نعم، وصل المبلغ', onPress: async () => {
+        setBusy(true);
+        try {
+          const { error } = await supabase!.rpc('forira_confirm_instapay_received', { p_order_id: orderId });
+          if (error) throw error;
+          Alert.alert('تم التأكيد', 'تم تسجيل استلام قيمة الرحلة.');
+          await loadAssignedOrders();
+        } catch (e) { Alert.alert('تعذر تأكيد الدفع', e instanceof Error ? e.message : 'حاول مرة أخرى.'); }
+        finally { setBusy(false); }
+      }}
+    ]);
+  }
+
   async function saveInstapay() {
     if (!supabase || busy) return;
     setBusy(true);
@@ -448,7 +465,7 @@ export default function App() {
       <View style={s.brandRow}><View><Text style={s.brand}>FORIRA</Text><Text style={s.tag}>تطبيق الكابتن</Text></View><Text style={s.logo}>🛵</Text></View>
       <Text style={s.heroTitle}>مشوارك يبدأ من هنا</Text>
       <Text style={s.heroSub}>خليك مع فوريرا… ووصّل طلبات الإسكندرية بكل سهولة</Text>
-      <View style={s.pill}><Text style={s.pillText}>📍 الإسكندرية • كاش</Text></View>
+      <View style={s.pill}><Text style={s.pillText}>📍 الإسكندرية • {order.payment_method === 'instapay' ? 'إنستا باي' : 'كاش'}</Text></View>
     </View>
 
     {!session ? <View style={s.card}>
