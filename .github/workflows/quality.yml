@@ -22,7 +22,7 @@ jobs:
         with:
           node-version: 22
       - name: Install dependencies
-        working-directory: driver-app
+        working-directory: .
         run: npm install
       - name: Run TypeScript check
         working-directory: driver-app
