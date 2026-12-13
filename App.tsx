@@ -215,70 +215,44 @@ export default function App() {
   }, [session, userRole]);
 
   useEffect(() => {
-    if (pickupPoint || pickup.trim().length < 3) { setPickupSuggestions([]); return; }
+    if (!supabase || !session || pickupPoint || pickup.trim().length < 3) { setPickupSuggestions([]); return; }
     const query = pickup.trim();
+    let alive = true;
     const timer = setTimeout(async () => {
       setSuggestionBusy('pickup');
       try {
-        let suggestions: any[] = [];
-        try {
-          const response = await fetch('https://photon.komoot.io/api/?q=' + encodeURIComponent(query + ', Alexandria, Egypt') + '&lat=31.2001&lon=29.9187&limit=7');
-          if (response.ok) {
-            const result = await response.json();
-            suggestions = (result.features || []).map((feature: any) => {
-              const p = feature.properties || {};
-              const label = [p.name, p.street, p.housenumber, p.district, p.city || p.county, p.state].filter(Boolean).filter((v: string, i: number, a: string[]) => a.indexOf(v) === i).join(', ');
-              return { label: label || query, lat: feature.geometry?.coordinates?.[1], lng: feature.geometry?.coordinates?.[0] };
-            }).filter((item: any) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
-          }
-        } catch {}
-        if (!suggestions.length) {
-          const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=7&countrycodes=eg&viewbox=29.65,31.42,30.25,30.95&bounded=1&q=' + encodeURIComponent(query + ', Alexandria, Egypt');
-          const response = await fetch(url, { headers: { Accept: 'application/json' } });
-          if (response.ok) {
-            const result = await response.json();
-            suggestions = (result || []).map((item: any) => ({ label: item.display_name, lat: Number(item.lat), lng: Number(item.lon) })).filter((item: any) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
-          }
-        }
-        setPickupSuggestions(suggestions);
-      } catch { setPickupSuggestions([]); }
-      finally { setSuggestionBusy(old => old === 'pickup' ? null : old); }
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [pickup, pickupPoint]);
+        const { data, error } = await supabase.functions.invoke('address-suggest', { body: { query } });
+        if (error) throw error;
+        const suggestions = Array.isArray(data?.suggestions) ? data.suggestions
+          .map((item: any) => ({ label: String(item.label || '').trim(), lat: Number(item.lat), lng: Number(item.lng) }))
+          .filter((item: any) => item.label && Number.isFinite(item.lat) && Number.isFinite(item.lng) && item.lat >= 30.9 && item.lat <= 31.4 && item.lng >= 29.7 && item.lng <= 30.2) : [];
+        if (alive) setPickupSuggestions(suggestions);
+      } catch (error) {
+        if (alive) { setPickupSuggestions([]); console.warn('Pickup autocomplete failed:', error instanceof Error ? error.message : String(error)); }
+      } finally { if (alive) setSuggestionBusy(old => old === 'pickup' ? null : old); }
+    }, 350);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [pickup, pickupPoint, session?.user?.id]);
 
   useEffect(() => {
-    if (dropoffPoint || dropoff.trim().length < 3) { setDropoffSuggestions([]); return; }
+    if (!supabase || !session || dropoffPoint || dropoff.trim().length < 3) { setDropoffSuggestions([]); return; }
     const query = dropoff.trim();
+    let alive = true;
     const timer = setTimeout(async () => {
       setSuggestionBusy('dropoff');
       try {
-        let suggestions: any[] = [];
-        try {
-          const response = await fetch('https://photon.komoot.io/api/?q=' + encodeURIComponent(query + ', Alexandria, Egypt') + '&lat=31.2001&lon=29.9187&limit=7');
-          if (response.ok) {
-            const result = await response.json();
-            suggestions = (result.features || []).map((feature: any) => {
-              const p = feature.properties || {};
-              const label = [p.name, p.street, p.housenumber, p.district, p.city || p.county, p.state].filter(Boolean).filter((v: string, i: number, a: string[]) => a.indexOf(v) === i).join(', ');
-              return { label: label || query, lat: feature.geometry?.coordinates?.[1], lng: feature.geometry?.coordinates?.[0] };
-            }).filter((item: any) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
-          }
-        } catch {}
-        if (!suggestions.length) {
-          const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=7&countrycodes=eg&viewbox=29.65,31.42,30.25,30.95&bounded=1&q=' + encodeURIComponent(query + ', Alexandria, Egypt');
-          const response = await fetch(url, { headers: { Accept: 'application/json' } });
-          if (response.ok) {
-            const result = await response.json();
-            suggestions = (result || []).map((item: any) => ({ label: item.display_name, lat: Number(item.lat), lng: Number(item.lon) })).filter((item: any) => Number.isFinite(item.lat) && Number.isFinite(item.lng));
-          }
-        }
-        setDropoffSuggestions(suggestions);
-      } catch { setDropoffSuggestions([]); }
-      finally { setSuggestionBusy(old => old === 'dropoff' ? null : old); }
-    }, 500);
-    return () => clearTimeout(timer);
-  }, [dropoff, dropoffPoint]);
+        const { data, error } = await supabase.functions.invoke('address-suggest', { body: { query } });
+        if (error) throw error;
+        const suggestions = Array.isArray(data?.suggestions) ? data.suggestions
+          .map((item: any) => ({ label: String(item.label || '').trim(), lat: Number(item.lat), lng: Number(item.lng) }))
+          .filter((item: any) => item.label && Number.isFinite(item.lat) && Number.isFinite(item.lng) && item.lat >= 30.9 && item.lat <= 31.4 && item.lng >= 29.7 && item.lng <= 30.2) : [];
+        if (alive) setDropoffSuggestions(suggestions);
+      } catch (error) {
+        if (alive) { setDropoffSuggestions([]); console.warn('Dropoff autocomplete failed:', error instanceof Error ? error.message : String(error)); }
+      } finally { if (alive) setSuggestionBusy(old => old === 'dropoff' ? null : old); }
+    }, 350);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [dropoff, dropoffPoint, session?.user?.id]);
 
   function chooseAddress(kind:'pickup'|'dropoff', item:any) {
     const point = { lat:Number(item.lat), lng:Number(item.lng) };
@@ -499,13 +473,13 @@ export default function App() {
       const pos=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced});
       const p={lat:pos.coords.latitude,lng:pos.coords.longitude};
       if(p.lat<30.9||p.lat>31.4||p.lng<29.7||p.lng>30.2){Alert.alert('خارج نطاق الخدمة','الموقع الحالي خارج نطاق التوصيل داخل الإسكندرية.');return;}
-      setMapTarget('dropoff');setPickupPoint(p);
+      setMapTarget('pickup');setPickupPoint(p);
       const places = await Location.reverseGeocodeAsync({ latitude: p.lat, longitude: p.lng });
       const place = places?.[0];
       const address = place ? [place.name, place.street, place.subregion, place.city].filter(Boolean).join('، ') : '';
       setPickup(address || `موقعي الحالي (${p.lat.toFixed(5)}, ${p.lng.toFixed(5)})`);
       setQuote(null);
-      mapRef.current?.injectJavaScript(`window.centerOn(${p.lat},${p.lng}); true;`);
+      const js = `window.centerOn(${p.lat},${p.lng}); true;`; mapRef.current?.injectJavaScript(js); previewMapRef.current?.injectJavaScript(js);
     } catch {Alert.alert('تعذر تحديد موقعك','تأكد من تشغيل خدمة الموقع وحاول مرة أخرى.');}
     finally {setLocationBusy(false);}
   }
@@ -722,7 +696,13 @@ export default function App() {
         pickup_lat: pickupPoint.lat, pickup_lng: pickupPoint.lng,
         dropoff_lat: dropoffPoint.lat, dropoff_lng: dropoffPoint.lng,
       }});
-      if (error) throw error;
+      if (error) {
+        const context = (error as any)?.context;
+        let detail = error.message;
+        try { const payload = context?.json ? await context.json() : null; if (payload?.error) detail = payload.error; } catch {}
+        throw new Error(detail || 'تعذر الاتصال بخدمة حساب السعر.');
+      }
+      if (data?.error) throw new Error(data.error);
       const q = data?.quote;
       if (!q?.id || !Number.isFinite(Number(q.route_distance_km)) || !Number.isFinite(Number(q.total_fare_egp)) || !q.expires_at) throw new Error(data?.error || 'تعذر حساب السعر.');
       setQuote({ ...q, order_type: orderType });
