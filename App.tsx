@@ -278,7 +278,7 @@ export default function App() {
       finally { setSuggestionBusy(old => old === 'dropoff' ? null : old); }
     }, 500);
     return () => clearTimeout(timer);
-  }, [pickup, dropoffPoint]);
+  }, [dropoff, dropoffPoint]);
 
   function chooseAddress(kind:'pickup'|'dropoff', item:any) {
     const point = { lat:Number(item.lat), lng:Number(item.lng) };
@@ -286,7 +286,11 @@ export default function App() {
     if (kind === 'pickup') { setPickup(item.label); setPickupPoint(point); setPickupSuggestions([]); }
     else { setDropoff(item.label); setDropoffPoint(point); setDropoffSuggestions([]); }
     setActiveAddressField(null);
+    setMapTarget(kind);
     setQuote(null);
+    const js = `window.centerOn(${point.lat},${point.lng}); true;`;
+    mapRef.current?.injectJavaScript(js);
+    previewMapRef.current?.injectJavaScript(js);
   }
 
   async function loadAdminDrivers() {
