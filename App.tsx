@@ -458,7 +458,9 @@ export default function App() {
   }
 
   function handleMapMessage(event: any) {
-    try { const m=JSON.parse(event.nativeEvent.data); if(m.type!=='mapTap') return;
+    try { const m=JSON.parse(event.nativeEvent.data);
+      if(m.type==='routeUnavailable'){ Alert.alert('تعذر عرض المسار','خدمة رسم الطريق غير متاحة حاليًا. يمكنك متابعة تحديد العناوين والمحاولة مرة أخرى.'); return; }
+      if(m.type!=='mapTap') return;
       const p={lat:Number(m.lat),lng:Number(m.lng)};
       if(!Number.isFinite(p.lat)||!Number.isFinite(p.lng)) return;
       setQuote(null);
