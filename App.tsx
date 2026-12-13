@@ -702,7 +702,14 @@ export default function App() {
         try { const payload = context?.json ? await context.json() : null; if (payload?.error) detail = payload.error; } catch {}
         throw new Error(detail || 'تعذر الاتصال بخدمة حساب السعر.');
       }
-      if (data?.error) throw new Error(data.error);
+      if (data?.error) {
+        const messages: Record<string, string> = {
+          ROUTE_SERVICE_UNAVAILABLE: 'خدمة حساب الطريق غير متاحة مؤقتًا. حاول مرة أخرى بعد لحظات.',
+          ROUTE_NOT_FOUND: 'لم نتمكن من إيجاد طريق مناسب بين المكانين. راجع نقطتي الاستلام والتسليم.',
+          INVALID_ROUTE_INPUT: 'تأكد من تحديد موقعي الاستلام والتسليم على الخريطة.',
+        };
+        throw new Error(messages[data.error] || 'تعذر حساب السعر حاليًا. حاول مرة أخرى.');
+      }
       const q = data?.quote;
       if (!q?.id || !Number.isFinite(Number(q.route_distance_km)) || !Number.isFinite(Number(q.total_fare_egp)) || !q.expires_at) throw new Error(data?.error || 'تعذر حساب السعر.');
       setQuote({ ...q, order_type: orderType });
