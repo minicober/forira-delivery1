@@ -2,7 +2,7 @@ name: FORIRA Customer Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, ui/forira-blue-teal-refresh]
     paths:
       - "App.tsx"
       - "app.json"
