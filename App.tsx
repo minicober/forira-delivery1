@@ -221,7 +221,7 @@ export default function App() {
     const timer = setTimeout(async () => {
       setSuggestionBusy('pickup');
       try {
-        const { data, error } = await supabase.functions.invoke('address-suggest', { body: { query } });
+        const { data, error } = await supabase!.functions.invoke('address-suggest', { body: { query } });
         if (error) throw error;
         const suggestions = Array.isArray(data?.suggestions) ? data.suggestions
           .map((item: any) => ({ label: String(item.label || '').trim(), lat: Number(item.lat), lng: Number(item.lng) }))
@@ -241,7 +241,7 @@ export default function App() {
     const timer = setTimeout(async () => {
       setSuggestionBusy('dropoff');
       try {
-        const { data, error } = await supabase.functions.invoke('address-suggest', { body: { query } });
+        const { data, error } = await supabase!.functions.invoke('address-suggest', { body: { query } });
         if (error) throw error;
         const suggestions = Array.isArray(data?.suggestions) ? data.suggestions
           .map((item: any) => ({ label: String(item.label || '').trim(), lat: Number(item.lat), lng: Number(item.lng) }))
