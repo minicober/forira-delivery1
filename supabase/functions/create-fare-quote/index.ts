@@ -21,10 +21,31 @@ Deno.serve(async (req: Request) => {
     const vals = [b.pickup_lat, b.pickup_lng, b.dropoff_lat, b.dropoff_lng];
     if (vals.some((v) => typeof v !== "number" || !Number.isFinite(v)) || b.pickup_lat < -90 || b.pickup_lat > 90 || b.dropoff_lat < -90 || b.dropoff_lat > 90 || b.pickup_lng < -180 || b.pickup_lng > 180 || b.dropoff_lng < -180 || b.dropoff_lng > 180 || typeof b.pickup_address !== "string" || !b.pickup_address.trim() || typeof b.dropoff_address !== "string" || !b.dropoff_address.trim()) return reply({ error: "INVALID_ROUTE_INPUT" }, 400);
     const coords = [b.pickup_lng, b.pickup_lat, b.dropoff_lng, b.dropoff_lat].join(",");
-    const routeRes = await fetch("https://router.project-osrm.org/route/v1/driving/" + coords + "?overview=full&geometries=polyline&steps=false");
-    if (!routeRes.ok) return reply({ error: "ROUTE_SERVICE_UNAVAILABLE" }, 502);
-    const route = await routeRes.json();
-    if (route.code !== "Ok" || !route.routes?.[0] || route.routes[0].distance <= 0) return reply({ error: "ROUTE_NOT_FOUND" }, 422);
+    const routeUrl = (host: string) => host + "/route/v1/driving/" + coords + "?overview=full&geometries=polyline&steps=false";
+    const providers = [
+      "https://router.project-osrm.org",
+      "https://routing.openstreetmap.de/routed-car",
+    ];
+    let route: any = null;
+    let providerUnavailable = true;
+    for (const provider of providers) {
+      try {
+        const response = await fetch(routeUrl(provider), { signal: AbortSignal.timeout(9000) });
+        if (!response.ok) continue;
+        const candidate = await response.json();
+        if (candidate.code === "Ok" && candidate.routes?.[0] && candidate.routes[0].distance > 0) {
+          route = candidate;
+          providerUnavailable = false;
+          break;
+        }
+        if (candidate.code && candidate.code !== "Ok") providerUnavailable = false;
+      } catch {
+        // Try the backup routing provider before returning an error.
+      }
+    }
+    if (!route) return providerUnavailable
+      ? reply({ error: "ROUTE_SERVICE_UNAVAILABLE", message: "تعذر الاتصال بخدمات حساب الطريق. حاول مرة أخرى بعد قليل." }, 503)
+      : reply({ error: "ROUTE_NOT_FOUND", message: "لم يتم العثور على طريق مناسب بين العنوانين." }, 422);
     const km = Math.round((route.routes[0].distance / 1000) * 100) / 100;
     const fare = Math.max(20, Math.round((15 + 5 * km) * 100) / 100);
     const expires = new Date(Date.now() + 10 * 60 * 1000).toISOString();
