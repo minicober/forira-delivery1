@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Audio } from 'expo-av';
 import * as ImagePicker from 'expo-image-picker';
-import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal, Image, Linking } from 'react-native';
+import { SafeAreaView, ScrollView, View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, Modal, Image, Linking, PanResponder } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { WebView } from 'react-native-webview';
 import * as Location from 'expo-location';
@@ -99,6 +99,14 @@ export default function App() {
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [mapExpanded, setMapExpanded] = useState(false);
+  const sheetPanResponder = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dy) > 7 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onPanResponderRelease: (_event, gesture) => {
+      if (gesture.dy < -28) setMapExpanded(true);
+      else if (gesture.dy > 28) setMapExpanded(false);
+    },
+  })).current;
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [profilePhone, setProfilePhone] = useState('');
   const [profilePhoneDraft, setProfilePhoneDraft] = useState('');
@@ -777,7 +785,7 @@ export default function App() {
       <WebView ref={mapRef} originWhitelist={['*']} source={{html:MAP_HTML}} onMessage={handleMapMessage} onLoadEnd={()=>mapRef.current?.injectJavaScript(syncMapPins())} javaScriptEnabled domStorageEnabled style={styles.mapFull}/>
       <View style={styles.homeTopBar}><View style={styles.topBrandGroup}><View style={styles.brandMark}><Text style={styles.brandMarkText}>F</Text></View><View><Text style={styles.topBrand}>FORIRA</Text><Text style={styles.topBrandSub}>الإسكندرية • توصيل ومشاوير</Text></View></View><View style={styles.topActions}><Pressable onPress={()=>setSettingsVisible(true)} style={styles.settingsTopButton}><Text style={styles.settingsTopText}>⚙</Text></Pressable><Pressable onPress={()=>setSettingsVisible(true)} style={styles.profileButton}>{customerAvatar?<Image source={{uri:customerAvatar}} style={styles.profileImage}/>:<Text style={styles.profileInitial}>👤</Text>}</Pressable></View></View>
       <View style={styles.mapHintPill}><View style={styles.liveDot}/><Text style={styles.mapHintText}>{mapTarget==='pickup'?'اضغط لتحديد الاستلام':'اضغط لتحديد التسليم'}</Text></View>
-      <View style={[styles.bottomSheet,mapExpanded&&styles.bottomSheetExpanded]}><Pressable onPress={()=>setMapExpanded(v=>!v)} accessibilityRole="button" accessibilityLabel={mapExpanded?"تصغير لوحة الطلب":"تكبير لوحة الطلب"} style={styles.sheetHandleTouch}><View style={styles.sheetHandle}/></Pressable><ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
+      <View style={[styles.bottomSheet,mapExpanded&&styles.bottomSheetExpanded]}><View {...sheetPanResponder.panHandlers} accessibilityRole="button" accessibilityLabel="اسحب المقبض لأعلى أو لأسفل لتغيير حجم لوحة الطلب" style={styles.sheetHandleTouch}><View style={styles.sheetHandle}/></View><ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetContent}>
         <View style={styles.sheetHeadingRow}><View style={{flex:1}}><Text style={styles.sheetTitle}>رايح فين النهارده؟</Text><Text style={styles.sheetSubtitle}>حدد مشوارك وهنوصلك بسهولة</Text></View><Pressable onPress={handleSignOut} style={styles.logoutMini}><Text style={styles.logoutMiniText}>خروج</Text></Pressable></View>
         {activeOrder&&!['completed','cancelled','expired'].includes(activeOrder.status)&&<View style={styles.tripStatusCard}><View style={styles.tripStatusHeader}><Text style={styles.tripStatusTitle}>رحلتك الحالية</Text><View style={styles.statusLive}><View style={styles.liveDot}/><Text style={styles.statusLiveText}>مباشر</Text></View></View><Text style={styles.tripStatusText}>{activeOrder.status==='pending'?'بنبحث لك عن كابتن':activeOrder.status==='accepted'?'الكابتن قبل الرحلة وفي طريقه إليك':activeOrder.status==='at_pickup'?'الكابتن وصل لمكان الاستلام':activeOrder.status==='picked_up'?'تم الاستلام — في الطريق إليك':activeOrder.status==='in_progress'?'الكابتن في طريقه إليك':'جارٍ تحديث حالة الطلب'}</Text>
           {['accepted','at_pickup','picked_up','in_progress'].includes(activeOrder.status)&&(driverTracking?<LiveDriverMap tracking={driverTracking}/>:<View style={styles.trackingLoading}><ActivityIndicator color={ORANGE}/><Text style={styles.fieldHint}>جاري تحميل موقع الكابتن...</Text></View>)}
