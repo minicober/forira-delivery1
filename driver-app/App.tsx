@@ -207,7 +207,15 @@ export default function App() {
       const contacts: Record<string, any> = {};
       for (const order of assigned || []) {
         const { data: contact } = await supabase.rpc('forira_get_order_contact', { p_order_id: order.id });
-        if (contact) contacts[order.id] = contact;
+        if (contact) {
+          let photoUrl = contact.photo_url || null;
+          if (contact.avatar_path) {
+            const { data: signedPhoto } = await supabase.storage.from('forira-avatars')
+              .createSignedUrl(contact.avatar_path, 60 * 60);
+            photoUrl = signedPhoto?.signedUrl ?? null;
+          }
+          contacts[order.id] = { ...contact, photo_url: photoUrl };
+        }
       }
       setOrderContacts(contacts);
     } catch (e) {
