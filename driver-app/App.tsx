@@ -633,7 +633,6 @@ export default function App() {
             <Pressable disabled={chatBusyOrder===order.id} onPress={()=>sendParcelPhoto(order.id)} style={s.outline}><Text style={{textAlign:'center',fontWeight:'800',color:NAVY}}>📷 تصوير الطرد وإرساله</Text></Pressable>
           </View>
           <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • {order.payment_method === 'instapay' ? 'إنستا باي' : 'كاش'}</Text>
-          {
           <Pressable disabled={busy} onPress={()=>claimOrder(order.id)} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>قبول الطلب</Text></Pressable>
           <Pressable disabled={busy} onPress={()=>dismissOrder(order.id)} style={[s.outline,busy&&s.dim,{marginTop:9,borderColor:'#F2C9C2'}]}><Text style={{color:'#B42318',fontWeight:'900'}}>استبعاد الطلب من عندي</Text></Pressable>
         </View>)}
