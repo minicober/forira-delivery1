@@ -154,7 +154,7 @@ export default function App() {
     try {
       const [{ data: assigned, error: assignedError }, { data: available, error: availableError }] = await Promise.all([
         supabase.from('delivery_orders')
-          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, payment_method, payment_status, payment_receipt_url, created_at')
+          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, package_photo_path, distance_km, delivery_fee, status, payment_method, payment_status, payment_receipt_url, created_at')
           .eq('driver_id', session.user.id).in('status', ['accepted', 'arrived_pickup', 'picked_up', 'arrived_dropoff'])
           .order('created_at', { ascending: false }),
         supabase.from('delivery_orders')
@@ -289,6 +289,41 @@ export default function App() {
     }catch(e){Alert.alert('تعذر إرسال الصوت',e instanceof Error?e.message:'حاول مرة أخرى');}
     finally{setChatRecordings(old=>({...old,[orderId]:null}));setChatBusyOrder(null);}
   }
+  async function captureOrderPackagePhoto(orderId:string) {
+    if (!supabase || !session || busy) return;
+    setBusy(true);
+    let uploadedPath: string | null = null;
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) throw new Error('اسمح لفوريرا باستخدام الكاميرا لتصوير الطرد.');
+      const picture = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [4, 3], quality: 0.75 });
+      if (picture.canceled || !picture.assets?.[0]?.uri) return;
+      const asset = picture.assets[0];
+      const extension = (asset.uri.split('.').pop() || 'jpg').split('?')[0].toLowerCase();
+      const safeExtension = ['jpg', 'jpeg', 'png', 'webp'].includes(extension) ? extension : 'jpg';
+      const mimeType = asset.mimeType || 'image/jpeg';
+      const bytes = await (await fetch(asset.uri)).arrayBuffer();
+      uploadedPath = orderId + '/' + session.user.id + '/' + Date.now() + '.' + safeExtension;
+      const { error: uploadError } = await supabase.storage.from('forira-parcel-photos').upload(uploadedPath, bytes, {
+        contentType: mimeType, cacheControl: '3600', upsert: false
+      });
+      if (uploadError) throw uploadError;
+      const { error: rowError } = await supabase.from('delivery_order_photos').insert({
+        order_id: orderId, uploaded_by: session.user.id, uploader_role: 'captain', storage_path: uploadedPath
+      });
+      if (rowError) {
+        await supabase.storage.from('forira-parcel-photos').remove([uploadedPath]);
+        throw rowError;
+      }
+      Alert.alert('تم توثيق الطرد', 'اتحفظت صورة الطرد في تفاصيل الطلب وأصبحت متاحة للعميل.');
+      await loadAssignedOrders();
+    } catch (error) {
+      Alert.alert('تعذر تصوير الطرد', error instanceof Error ? error.message : 'حاول مرة أخرى.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function sendParcelPhoto(orderId:string) {
     if(!supabase||!session||chatBusyOrder)return;
     try {const perm=await ImagePicker.requestCameraPermissionsAsync();if(!perm.granted)throw new Error('اسمح باستخدام الكاميرا');
@@ -589,6 +624,7 @@ export default function App() {
           {!!orderContacts[order.id]?.photo_url && <View style={{flexDirection:'row',alignItems:'center',gap:10,marginVertical:6}}><Image source={{uri:orderContacts[order.id].photo_url}} style={{width:48,height:48,borderRadius:24}} /><Text style={s.orderLine}>{orderContacts[order.id].name || 'العميل'}</Text></View>}{!!orderContacts[order.id]?.phone && <Text style={s.orderLine}>هاتف العميل: {orderContacts[order.id].phone}</Text>}
           <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
           <OrderMap order={order} currentCoords={currentCoords} />
+          {order.order_type !== 'passenger' && (order.status === 'arrived_pickup' || order.status === 'picked_up') && <Pressable disabled={busy} onPress={()=>captureOrderPackagePhoto(order.id)} style={[s.outline,busy&&s.dim]}><Text style={{textAlign:'center',fontWeight:'900',color:NAVY}}>📷 تصوير الطرد وتوثيق الاستلام</Text></Pressable>}
           {(order.status === 'accepted' || order.status === 'arrived_pickup') && <Pressable disabled={busy} onPress={()=>cancelAssignedOrder(order.id)} style={[s.outline,busy&&s.dim]}><Text style={{color:'#B42318',fontWeight:'900'}}>إلغاء الرحلة</Text></Pressable>}{order.status === 'accepted' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_pickup')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة الاستلام</Text></Pressable> : order.status === 'arrived_pickup' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'picked_up')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{order.order_type === 'passenger' ? 'تأكيد ركوب العميل' : 'تأكيد استلام الطلب'}</Text></Pressable> : order.status === 'picked_up' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_dropoff')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة التسليم</Text></Pressable> : <Pressable disabled={busy} onPress={()=>Alert.alert('إنهاء الرحلة', 'هل وصلت وسلمت الطلب أو أنهيت مشوار الراكب بالفعل؟', [{text:'رجوع',style:'cancel'},{text:'نعم، إنهاء الرحلة',style:'destructive',onPress:()=>advanceOrder(order.id,'delivered')}])} style={[s.button,busy&&s.dim,{backgroundColor:'#16845B'}]}><Text style={s.buttonText}>إنهاء الرحلة ✓</Text></Pressable>}
         </View>)}
       </View>
