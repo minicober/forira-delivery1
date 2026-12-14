@@ -81,6 +81,7 @@ export default function App() {
   const [currentCoords, setCurrentCoords] = useState<{ latitude: number; longitude: number } | null>(null);
   const [ratingSummary, setRatingSummary] = useState({ average: 0, count: 0 });
   const [orders, setOrders] = useState<any[]>([]);
+  const [orderPhotoPreviews, setOrderPhotoPreviews] = useState<Record<string, { url: string; role: 'customer' | 'captain' }[]>>({});
   const [availableOrders, setAvailableOrders] = useState<any[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [orderContacts, setOrderContacts] = useState<Record<string, any>>({});
@@ -154,11 +155,11 @@ export default function App() {
     try {
       const [{ data: assigned, error: assignedError }, { data: available, error: availableError }] = await Promise.all([
         supabase.from('delivery_orders')
-          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, payment_method, payment_status, payment_receipt_url, created_at')
+          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, package_photo_path, distance_km, delivery_fee, status, payment_method, payment_status, created_at')
           .eq('driver_id', session.user.id).in('status', ['accepted', 'arrived_pickup', 'picked_up', 'arrived_dropoff'])
           .order('created_at', { ascending: false }),
         supabase.from('delivery_orders')
-          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, status, created_at')
+          .select('id, pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng, order_type, package_description, distance_km, delivery_fee, payment_method, payment_status, status, created_at')
           .eq('status', 'pending').is('driver_id', null)
           .gte('created_at', new Date(Date.now() - 5 * 60 * 1000).toISOString())
           .order('created_at', { ascending: true })
@@ -172,6 +173,28 @@ export default function App() {
       if (dismissedError) throw dismissedError;
       const dismissedIds = new Set((dismissedRows || []).map((row: any) => row.order_id));
       setOrders(assigned || []);
+      const photoPreviews: Record<string, { url: string; role: 'customer' | 'captain' }[]> = {};
+      for (const order of assigned || []) {
+        if (order.package_photo_path) {
+          const { data: signed } = await supabase.storage.from('forira-parcel-photos').createSignedUrl(order.package_photo_path, 3600);
+          if (signed?.signedUrl) photoPreviews[order.id] = [{ url: signed.signedUrl, role: 'customer' }];
+        }
+      }
+      const assignedIds = (assigned || []).map((order: any) => order.id);
+      if (assignedIds.length) {
+        const { data: photos, error: photosError } = await supabase.from('delivery_order_photos')
+          .select('order_id,uploader_role,storage_path').in('order_id', assignedIds).order('created_at', { ascending: true });
+        if (photosError) throw photosError;
+        for (const photo of photos || []) {
+          const { data: signed } = await supabase.storage.from('forira-parcel-photos').createSignedUrl(photo.storage_path, 3600);
+          if (signed?.signedUrl) {
+            const list = photoPreviews[photo.order_id] || [];
+            list.push({ url: signed.signedUrl, role: photo.uploader_role });
+            photoPreviews[photo.order_id] = list;
+          }
+        }
+      }
+      setOrderPhotoPreviews(photoPreviews);
       const freshAvailable = (available || []).filter((item: any) => !dismissedIds.has(item.id));
       if (seenAvailableOrderIds.current === null) {
         seenAvailableOrderIds.current = new Set(freshAvailable.map((item: any) => item.id));
@@ -289,6 +312,41 @@ export default function App() {
     }catch(e){Alert.alert('تعذر إرسال الصوت',e instanceof Error?e.message:'حاول مرة أخرى');}
     finally{setChatRecordings(old=>({...old,[orderId]:null}));setChatBusyOrder(null);}
   }
+  async function captureOrderPackagePhoto(orderId:string) {
+    if (!supabase || !session || busy) return;
+    setBusy(true);
+    let uploadedPath: string | null = null;
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) throw new Error('اسمح لفوريرا باستخدام الكاميرا لتصوير الطرد.');
+      const picture = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [4, 3], quality: 0.75 });
+      if (picture.canceled || !picture.assets?.[0]?.uri) return;
+      const asset = picture.assets[0];
+      const extension = (asset.uri.split('.').pop() || 'jpg').split('?')[0].toLowerCase();
+      const safeExtension = ['jpg', 'jpeg', 'png', 'webp'].includes(extension) ? extension : 'jpg';
+      const mimeType = asset.mimeType || 'image/jpeg';
+      const bytes = await (await fetch(asset.uri)).arrayBuffer();
+      uploadedPath = orderId + '/' + session.user.id + '/' + Date.now() + '.' + safeExtension;
+      const { error: uploadError } = await supabase.storage.from('forira-parcel-photos').upload(uploadedPath, bytes, {
+        contentType: mimeType, cacheControl: '3600', upsert: false
+      });
+      if (uploadError) throw uploadError;
+      const { error: rowError } = await supabase.from('delivery_order_photos').insert({
+        order_id: orderId, uploaded_by: session.user.id, uploader_role: 'captain', storage_path: uploadedPath
+      });
+      if (rowError) {
+        await supabase.storage.from('forira-parcel-photos').remove([uploadedPath]);
+        throw rowError;
+      }
+      Alert.alert('تم توثيق الطرد', 'اتحفظت صورة الطرد في تفاصيل الطلب وأصبحت متاحة للعميل.');
+      await loadAssignedOrders();
+    } catch (error) {
+      Alert.alert('تعذر تصوير الطرد', error instanceof Error ? error.message : 'حاول مرة أخرى.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function sendParcelPhoto(orderId:string) {
     if(!supabase||!session||chatBusyOrder)return;
     try {const perm=await ImagePicker.requestCameraPermissionsAsync();if(!perm.granted)throw new Error('اسمح باستخدام الكاميرا');
@@ -575,8 +633,6 @@ export default function App() {
             <Pressable disabled={chatBusyOrder===order.id} onPress={()=>sendParcelPhoto(order.id)} style={s.outline}><Text style={{textAlign:'center',fontWeight:'800',color:NAVY}}>📷 تصوير الطرد وإرساله</Text></Pressable>
           </View>
           <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • {order.payment_method === 'instapay' ? 'إنستا باي' : 'كاش'}</Text>
-          {order.payment_method === 'instapay' && order.payment_receipt_url && order.payment_status !== 'paid' && <Pressable disabled={busy} onPress={()=>confirmInstapayReceived(order.id)} style={[s.button,busy&&s.dim,{backgroundColor:'#16845B'}]}><Text style={s.buttonText}>تأكيد استلام تحويل إنستا باي ✓</Text></Pressable>}
-          {order.payment_method === 'instapay' && order.payment_status === 'paid' && <Text style={{color:'#16845B',fontWeight:'900',textAlign:'right',marginVertical:8}}>تم تأكيد استلام التحويل ✓</Text>}
           <Pressable disabled={busy} onPress={()=>claimOrder(order.id)} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>قبول الطلب</Text></Pressable>
           <Pressable disabled={busy} onPress={()=>dismissOrder(order.id)} style={[s.outline,busy&&s.dim,{marginTop:9,borderColor:'#F2C9C2'}]}><Text style={{color:'#B42318',fontWeight:'900'}}>استبعاد الطلب من عندي</Text></Pressable>
         </View>)}
@@ -587,8 +643,22 @@ export default function App() {
           <Text style={s.orderStatus}>{order.order_type === 'passenger' ? (order.status === 'picked_up' || order.status === 'arrived_dropoff' ? 'الراكب مع الكابتن الآن' : order.status === 'arrived_pickup' ? 'وصلت إلى الراكب' : 'تم إسناد مشوار راكب إليك') : (order.status === 'picked_up' || order.status === 'arrived_dropoff' ? 'تم استلام الشحنة' : order.status === 'arrived_pickup' ? 'وصلت إلى مكان الاستلام' : 'تم إسناد الطلب إليك')}</Text>
           <Text style={s.orderLine}>من: {order.pickup_address}</Text><Text style={s.orderLine}>إلى: {order.dropoff_address}</Text>
           {!!orderContacts[order.id]?.photo_url && <View style={{flexDirection:'row',alignItems:'center',gap:10,marginVertical:6}}><Image source={{uri:orderContacts[order.id].photo_url}} style={{width:48,height:48,borderRadius:24}} /><Text style={s.orderLine}>{orderContacts[order.id].name || 'العميل'}</Text></View>}{!!orderContacts[order.id]?.phone && <Text style={s.orderLine}>هاتف العميل: {orderContacts[order.id].phone}</Text>}
-          <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • كاش</Text>
+          <Text style={s.orderMeta}>{Number(order.distance_km).toFixed(1)} كم • {Number(order.delivery_fee).toFixed(0)} جنيه • {order.payment_method === 'instapay' ? 'إنستا باي' : 'كاش'}</Text>
+          {order.payment_method === 'instapay' && order.payment_status === 'customer_reported_sent' && <Pressable disabled={busy} onPress={()=>confirmInstapayReceived(order.id)} style={[s.button,busy&&s.dim,{backgroundColor:'#16845B'}]}><Text style={s.buttonText}>العميل أبلغ بالتحويل — تأكيد استلام المبلغ ✓</Text></Pressable>}
+          {order.payment_method === 'instapay' && order.payment_status === 'unpaid' && <Text style={{color:'#9A6B20',fontWeight:'800',textAlign:'right',marginVertical:8}}>في انتظار تحويل العميل وإبلاغك</Text>}
+          {order.payment_method === 'instapay' && order.payment_status === 'paid' && <Text style={{color:'#16845B',fontWeight:'900',textAlign:'right',marginVertical:8}}>تم تأكيد استلام التحويل ✓</Text>}
           <OrderMap order={order} currentCoords={currentCoords} />
+          {!!orderPhotoPreviews[order.id]?.length && <View style={{backgroundColor:'#F2F6F8',borderRadius:12,padding:10,marginTop:10}}>
+            <Text style={s.orderStatus}>صور الطرد المرفقة</Text>
+            <View style={{flexDirection:'row-reverse',flexWrap:'wrap',gap:8}}>
+              {orderPhotoPreviews[order.id].map((photo,index)=><View key={order.id+'-photo-'+index} style={{alignItems:'center'}}>
+                <Image source={{uri:photo.url}} style={{width:112,height:84,borderRadius:10}} />
+                <Text style={s.orderLine}>{photo.role==='customer'?'صورة العميل':'صورة الكابتن'}</Text>
+              </View>)}
+            </View>
+          </View>}
+
+          {order.order_type !== 'passenger' && (order.status === 'arrived_pickup' || order.status === 'picked_up') && <Pressable disabled={busy} onPress={()=>captureOrderPackagePhoto(order.id)} style={[s.outline,busy&&s.dim]}><Text style={{textAlign:'center',fontWeight:'900',color:NAVY}}>📷 تصوير الطرد وتوثيق الاستلام</Text></Pressable>}
           {(order.status === 'accepted' || order.status === 'arrived_pickup') && <Pressable disabled={busy} onPress={()=>cancelAssignedOrder(order.id)} style={[s.outline,busy&&s.dim]}><Text style={{color:'#B42318',fontWeight:'900'}}>إلغاء الرحلة</Text></Pressable>}{order.status === 'accepted' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_pickup')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة الاستلام</Text></Pressable> : order.status === 'arrived_pickup' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'picked_up')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>{order.order_type === 'passenger' ? 'تأكيد ركوب العميل' : 'تأكيد استلام الطلب'}</Text></Pressable> : order.status === 'picked_up' ? <Pressable disabled={busy} onPress={()=>advanceOrder(order.id,'arrived_dropoff')} style={[s.button,busy&&s.dim]}><Text style={s.buttonText}>وصلت لنقطة التسليم</Text></Pressable> : <Pressable disabled={busy} onPress={()=>Alert.alert('إنهاء الرحلة', 'هل وصلت وسلمت الطلب أو أنهيت مشوار الراكب بالفعل؟', [{text:'رجوع',style:'cancel'},{text:'نعم، إنهاء الرحلة',style:'destructive',onPress:()=>advanceOrder(order.id,'delivered')}])} style={[s.button,busy&&s.dim,{backgroundColor:'#16845B'}]}><Text style={s.buttonText}>إنهاء الرحلة ✓</Text></Pressable>}
         </View>)}
       </View>

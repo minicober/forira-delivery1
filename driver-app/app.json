@@ -32,7 +32,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "اسمح لتطبيق FORIRA باختيار صورة ملف الكابتن."
+          "photosPermission": "اسمح لتطبيق FORIRA باختيار صورة ملف الكابتن.",
+          "cameraPermission": "اسمح لتطبيق FORIRA بتصوير الطرد وتوثيق استلامه."
         }
       ]
     ]
